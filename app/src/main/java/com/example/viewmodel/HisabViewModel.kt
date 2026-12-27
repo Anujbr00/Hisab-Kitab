@@ -322,6 +322,10 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                     }
                     is AuthResult.Error -> _authError.value = result.message
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _authError.value = "${t::class.java.simpleName}: ${t.message ?: "Sign-in failed"}"
             } finally {
                 _authLoading.value = false
             }
@@ -351,6 +355,10 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                     }
                     is AuthResult.Error -> _authError.value = result.message
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _authError.value = "${t::class.java.simpleName}: ${t.message ?: "Registration failed"}"
             } finally {
                 _authLoading.value = false
             }

@@ -470,8 +470,8 @@ fun AuthScreen(
                                 if (health.optString("status") == "ok") "Connected to HisabKitab" else "Server unavailable"
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 throw e
-                            } catch (e: Exception) {
-                                e.message?.takeIf { it.isNotBlank() } ?: "Could not reach HisabKitab"
+                            } catch (t: Throwable) {
+                                t.message?.takeIf { it.isNotBlank() } ?: "${t::class.java.simpleName}: Could not reach HisabKitab"
                             } finally {
                                 checkingServer = false
                             }

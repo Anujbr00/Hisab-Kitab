@@ -16,7 +16,7 @@ internal class AccountError(val status: Int, message: String) : IOException(mess
 internal object AccountApi : AccountClient(BuildConfig.HISABKITAB_API_URL)
 
 internal open class AccountClient(private val baseUrl: String) {
-    private val client = OkHttpClient.Builder().followRedirects(false).build()
+    private val client by lazy { OkHttpClient.Builder().followRedirects(false).build() }
 
     suspend fun request(
         path: String,
@@ -24,36 +24,44 @@ internal open class AccountClient(private val baseUrl: String) {
         token: String? = null,
         method: String = if (body == null) "GET" else "POST"
     ): JSONObject = withContext(Dispatchers.IO) {
-        val rawBase = baseUrl.trim().trim('"', '\'', ' ').trimEnd('/')
-        if (rawBase.isEmpty() || rawBase == "unconfigured") {
-            throw AccountError(0, "Cloud sync is not configured in this build.")
-        }
-        val withScheme = if (rawBase.startsWith("http://", ignoreCase = true) ||
-            rawBase.startsWith("https://", ignoreCase = true)
-        ) {
-            rawBase
-        } else {
-            "https://$rawBase"
-        }
-        val apiBase = if (withScheme.endsWith("/api/v1")) withScheme else "$withScheme/api/v1"
-        val builder = try {
-            Request.Builder().url("$apiBase/$path")
-        } catch (_: IllegalArgumentException) {
-            throw AccountError(0, "Invalid server URL configured.")
-        }
-        if (token != null) builder.header("Authorization", "Bearer $token")
-        builder.method(method, body?.toString()?.toRequestBody("application/json".toMediaType()))
-        client.newCall(builder.build()).execute().use { response ->
-            val result = try {
-                JSONObject(response.body?.string().orEmpty())
-            } catch (_: JSONException) {
-                throw AccountError(response.code, "The account service returned an unexpected response.")
+        try {
+            val rawBase = baseUrl.trim().trim('"', '\'', ' ').trimEnd('/')
+            if (rawBase.isEmpty() || rawBase == "unconfigured") {
+                throw AccountError(0, "Cloud sync is not configured in this build.")
             }
-            if (!response.isSuccessful || !result.optBoolean("ok")) {
-                throw AccountError(response.code, result.optJSONObject("error")?.optString("message")
-                    ?: "The account service could not complete the request.")
+            val withScheme = if (rawBase.startsWith("http://", ignoreCase = true) ||
+                rawBase.startsWith("https://", ignoreCase = true)
+            ) {
+                rawBase
+            } else {
+                "https://$rawBase"
             }
-            result.optJSONObject("data") ?: throw IOException("Missing account details")
+            val apiBase = if (withScheme.endsWith("/api/v1")) withScheme else "$withScheme/api/v1"
+            val builder = try {
+                Request.Builder().url("$apiBase/$path")
+            } catch (_: IllegalArgumentException) {
+                throw AccountError(0, "Invalid server URL configured.")
+            }
+            if (token != null) builder.header("Authorization", "Bearer $token")
+            builder.method(method, body?.toString()?.toRequestBody("application/json".toMediaType()))
+            client.newCall(builder.build()).execute().use { response ->
+                val result = try {
+                    JSONObject(response.body?.string().orEmpty())
+                } catch (_: JSONException) {
+                    throw AccountError(response.code, "The account service returned an unexpected response.")
+                }
+                if (!response.isSuccessful || !result.optBoolean("ok")) {
+                    throw AccountError(response.code, result.optJSONObject("error")?.optString("message")
+                        ?: "The account service could not complete the request.")
+                }
+                result.optJSONObject("data") ?: throw IOException("Missing account details")
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            throw e
+        } catch (t: Throwable) {
+            throw AccountError(0, "${t::class.java.simpleName}: ${t.message ?: "Request failed"}")
         }
     }
 }

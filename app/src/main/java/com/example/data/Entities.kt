@@ -10,7 +10,17 @@ import com.example.ui.theme.CatRent
 import com.example.ui.theme.CatShopping
 import com.example.ui.theme.CatSubscriptions
 import com.example.ui.theme.CatTransport
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 
 enum class AppThemeMode(val label: String) {
     AUTO("Auto"),
@@ -47,18 +57,19 @@ enum class AddMode(val label: String) {
 data class ExpenseCategory(
     val id: String,
     val name: String,
-    val color: Color
+    val color: Color,
+    val icon: ImageVector
 )
 
 val DefaultCategories: List<ExpenseCategory> = listOf(
-    ExpenseCategory("food", "Food", CatFood),
-    ExpenseCategory("groceries", "Groceries", CatGroceries),
-    ExpenseCategory("transport", "Transport", CatTransport),
-    ExpenseCategory("rent", "Rent", CatRent),
-    ExpenseCategory("subscriptions", "Subscriptions", CatSubscriptions),
-    ExpenseCategory("emi", "EMI Loans", CatEmi),
-    ExpenseCategory("shopping", "Shopping", CatShopping),
-    ExpenseCategory("other", "Other", CatOther)
+    ExpenseCategory("food", "Food", CatFood, Icons.Outlined.Restaurant),
+    ExpenseCategory("groceries", "Groceries", CatGroceries, Icons.Outlined.ShoppingCart),
+    ExpenseCategory("transport", "Transport", CatTransport, Icons.Outlined.DirectionsCar),
+    ExpenseCategory("rent", "Rent", CatRent, Icons.Outlined.Home),
+    ExpenseCategory("subscriptions", "Subscriptions", CatSubscriptions, Icons.Outlined.Subscriptions),
+    ExpenseCategory("emi", "EMI Loans", CatEmi, Icons.Outlined.CreditCard),
+    ExpenseCategory("shopping", "Shopping", CatShopping, Icons.Outlined.ShoppingBag),
+    ExpenseCategory("other", "Other", CatOther, Icons.Outlined.Category)
 )
 
 fun categoryById(id: String): ExpenseCategory =
@@ -205,7 +216,8 @@ data class UserPrefs(
     val reducedMotion: Boolean = false,
     val monthStartDay: Int = 1,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
-    val simplifyDebts: Boolean = true
+    val simplifyDebts: Boolean = true,
+    val onboardingCompleted: Boolean = true
 )
 
 data class PersonStats(

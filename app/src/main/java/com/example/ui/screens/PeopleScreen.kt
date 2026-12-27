@@ -100,12 +100,16 @@ fun PeopleScreen(
                             .testTag("btn_new_group")
                             .clickable(onClick = onNewGroup)
                     ) {
-                        Text(
-                            text = "+ Group",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.text,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "+ Group",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.text
+                            )
+                        }
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -116,12 +120,16 @@ fun PeopleScreen(
                             .testTag("btn_new_person")
                             .clickable(onClick = onNewPerson)
                     ) {
-                        Text(
-                            text = "+ Person",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.primaryButtonFg,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "+ Person",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.primaryButtonFg
+                            )
+                        }
                     }
                 }
             }
@@ -145,12 +153,16 @@ fun PeopleScreen(
                             .testTag("pfilter_${filter.name.lowercase()}")
                             .clickable { onSelectFilter(filter) }
                     ) {
-                        Text(
-                            text = filter.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (active) colors.primaryButtonFg else colors.textMuted,
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
-                        )
+                        Box(
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = filter.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (active) colors.primaryButtonFg else colors.textMuted
+                            )
+                        }
                     }
                 }
             }

@@ -296,6 +296,14 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         showToast(repo.updateProfileName(name) ?: "Name updated")
     }
 
+    fun completeOnboarding(name: String) = viewModelScope.launch {
+        val clean = name.trim()
+        if (clean.isNotEmpty() && clean != uiState.value.prefs.username) {
+            repo.prefs.setUsername(clean)
+        }
+        repo.prefs.setOnboardingCompleted(true)
+    }
+
     // Email & Password Authentication
     fun clearAuthError() {
         _authError.value = null

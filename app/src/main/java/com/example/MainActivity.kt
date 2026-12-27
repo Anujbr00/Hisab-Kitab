@@ -54,6 +54,7 @@ import com.example.ui.components.UndoToastBanner
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BillsScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PeopleScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SpendingScreen
@@ -207,7 +208,8 @@ fun HisabKitabApp(vm: HisabViewModel) {
                         onPrevMonth = { vm.shiftMonth(-1) },
                         onNextMonth = { vm.shiftMonth(1) },
                         onOpenGroups = { vm.selectTab(MainTab.PEOPLE) },
-                        onOpenPerson = { activePersonId = it }
+                        onOpenPerson = { activePersonId = it },
+                        onOpenSpending = { vm.selectTab(MainTab.SPENDING) }
                     )
 
                     MainTab.BILLS -> BillsScreen(
@@ -315,6 +317,25 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 },
                 onSignOut = {
                     vm.signOut()
+                }
+            )
+        }
+
+        // First-launch onboarding overlay (below AuthScreen and AvatarPickerSheet)
+        AnimatedVisibility(
+            visible = state.isReady && !state.prefs.onboardingCompleted,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            OnboardingScreen(
+                state = state,
+                onSelectTheme = vm::setThemeMode,
+                onEditAvatar = { showEditUserAvatar = true },
+                onFinish = { name -> vm.completeOnboarding(name) },
+                onOpenAuth = { name ->
+                    vm.completeOnboarding(name)
+                    vm.clearAuthError()
+                    showAuthScreen = true
                 }
             )
         }

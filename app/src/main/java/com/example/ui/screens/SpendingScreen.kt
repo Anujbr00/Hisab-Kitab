@@ -1,19 +1,22 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -23,9 +26,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,7 +45,9 @@ import com.example.data.formatInr
 import com.example.data.monthLabel
 import com.example.data.monthPrefix
 import com.example.ui.components.CategoryDonutChart
+import com.example.ui.components.CategoryIconBadge
 import com.example.ui.components.HisabCard
+import com.example.ui.components.LocalReducedMotion
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.WeeklyTrendChart
 import com.example.ui.theme.HisabTheme
@@ -51,10 +61,12 @@ fun SpendingScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = HisabTheme.colors
+    val reducedMotion = LocalReducedMotion.current
     val hide = state.prefs.hideAmounts
     val prefix = monthPrefix(state.viewYear, state.viewMonth)
     val monthExpenses = state.expenses.filter { it.date.startsWith(prefix) }
     val total = monthExpenses.sumOf { it.amount }
+    var selectedCategoryId by remember(prefix) { mutableStateOf<String?>(null) }
 
     val weeklyTotals = MutableList(4) { 0.0 }
     monthExpenses.forEach { e ->
@@ -146,64 +158,101 @@ fun SpendingScreen(
 
         item {
             StaggeredEntrance(index = 2, triggerKey = prefix) {
-                HisabCard {
+                HisabCard(modifier = Modifier.testTag("spending_category_breakdown_card")) {
                     Text(
                         text = "By category",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.text
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    CategoryDonutChart(items = byCat, total = total, animationKey = prefix)
+                    CategoryDonutChart(
+                        items = byCat,
+                        total = total,
+                        animationKey = "$prefix-${monthExpenses.size}-$total",
+                        hideAmounts = hide,
+                        selectedCategoryId = selectedCategoryId,
+                        onSelectCategory = { selectedCategoryId = it },
+                        maxLegendItems = 6
+                    )
 
-                if (byCat.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    byCat.forEachIndexed { idx, (cat, amt) ->
-                        val pct = if (total > 0) ((amt / total) * 100.0).toInt() else 0
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                    if (byCat.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        byCat.forEachIndexed { idx, (cat, amt) ->
+                            val fraction = if (total > 0) (amt / total).toFloat().coerceIn(0f, 1f) else 0f
+                            val pct = (fraction * 100f).toInt()
+                            val isSelected = selectedCategoryId == cat.id
+                            val rowBg by animateColorAsState(
+                                targetValue = if (isSelected) colors.card2 else Color.Transparent,
+                                animationSpec = tween(if (reducedMotion) 0 else 160),
+                                label = "spend_cat_bg_${cat.id}"
+                            )
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(rowBg)
+                                    .clickable {
+                                        selectedCategoryId = if (isSelected) null else cat.id
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(cat.color)
+                                CategoryIconBadge(
+                                    category = cat,
+                                    size = 38.dp,
+                                    iconSize = 19.dp,
+                                    highlighted = isSelected
                                 )
-                                Text(
-                                    text = cat.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.text
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = cat.name,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = colors.text
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(colors.border)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(fraction.coerceAtLeast(0.02f))
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(cat.color)
+                                        )
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = formatInr(amt, hide),
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = colors.text
+                                    )
+                                    Text(
+                                        text = "$pct%",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = colors.textMuted
+                                    )
+                                }
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = formatInr(amt, hide),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    color = colors.text
-                                )
-                                Text(
-                                    text = "$pct%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textMuted
-                                )
+                            if (idx < byCat.lastIndex) {
+                                HorizontalDivider(color = colors.border, thickness = 1.dp)
                             }
-                        }
-                        if (idx < byCat.lastIndex) {
-                            HorizontalDivider(color = colors.border, thickness = 1.dp)
                         }
                     }
                 }
-            }
             }
         }
     }

@@ -57,8 +57,9 @@ import com.example.data.GroupItemEntity
 import com.example.data.formatInr
 import com.example.data.profilePresetForName
 import com.example.data.todayIso
+import com.example.ui.components.CategoryIconBadge
 import com.example.ui.components.ProfileAvatar
-import com.example.ui.components.SegmentedToggle
+import com.example.ui.components.SegmentedControl
 import com.example.ui.components.SettingSwitch
 import com.example.ui.components.VerifiedTick
 import com.example.ui.theme.HisabTheme
@@ -237,7 +238,7 @@ fun RecordReturnSheet(
         Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Record return", style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(14.dp))
-            SegmentedToggle(
+            SegmentedControl(
                 options = listOf("They returned", "I returned"),
                 selectedIndex = dirIdx,
                 onSelect = { dirIdx = it }
@@ -453,7 +454,7 @@ fun CategoriesOverviewSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(cat.color))
+                        CategoryIconBadge(category = cat, size = 34.dp, iconSize = 18.dp)
                         Text(cat.name, style = MaterialTheme.typography.titleMedium, color = colors.text)
                     }
                     Text("$count · ${formatInr(sum)}", style = MaterialTheme.typography.labelLarge, color = colors.textMuted)

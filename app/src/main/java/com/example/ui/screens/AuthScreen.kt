@@ -79,7 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.LocalReducedMotion
-import com.example.ui.components.SegmentedToggle
+import com.example.ui.components.SegmentedControl
 import com.example.ui.theme.HisabTheme
 
 @Composable
@@ -200,7 +200,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 // Mode Toggle
-                SegmentedToggle(
+                SegmentedControl(
                     options = listOf(
                         stringResource(R.string.auth_action_sign_in),
                         stringResource(R.string.auth_action_create_account)

@@ -18,16 +18,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,7 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import com.example.ui.components.LocalReducedMotion
+import com.example.ui.components.SegmentedControl
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.pressClickable
 import androidx.compose.foundation.shape.CircleShape
@@ -446,13 +442,13 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(color = colors.border, thickness = 1.dp)
 
-                // Theme Segmented Pill (Auto / Light / Dark — matching screenshot!)
+                // Theme Segmented Control (Auto / Light / Dark)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -470,59 +466,18 @@ fun SettingsScreen(
                             color = colors.text
                         )
                     }
-                    val reducedMotion = LocalReducedMotion.current
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .width(196.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(colors.card)
-                            .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-                            .padding(3.dp)
-                    ) {
-                        val gap = 2.dp
-                        val pillW = (maxWidth - gap * 2) / 3f
-                        val pillOffset by animateDpAsState(
-                            targetValue = (pillW + gap) * prefs.themeMode.ordinal,
-                            animationSpec = if (reducedMotion) tween(0) else spring(
-                                dampingRatio = 0.78f,
-                                stiffness = 460f
-                            ),
-                            label = "settings_theme_pill"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .offset(x = pillOffset)
-                                .width(pillW)
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(colors.card3)
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            AppThemeMode.entries.forEach { mode ->
-                                val selected = prefs.themeMode == mode
-                                val labelColor by animateColorAsState(
-                                    targetValue = if (selected) colors.text else colors.textMuted,
-                                    animationSpec = tween(if (reducedMotion) 0 else 180),
-                                    label = "theme_lbl_${mode.name}"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .width(pillW)
-                                        .height(34.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .testTag("theme_${mode.name.lowercase()}")
-                                        .clickable { onSelectTheme(mode) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = mode.label,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = labelColor
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    SegmentedControl(
+                        options = AppThemeMode.entries.map { it.label },
+                        selectedIndex = prefs.themeMode.ordinal,
+                        onSelect = { onSelectTheme(AppThemeMode.entries[it]) },
+                        optionTestTags = AppThemeMode.entries.map { "theme_${it.name.lowercase()}" },
+                        trackColor = colors.card,
+                        trackBorder = BorderStroke(1.dp, colors.border),
+                        indicatorColor = colors.card3,
+                        horizontalTextPadding = 4.dp,
+                        modifier = Modifier.widthIn(max = 216.dp)
+                    )
                 }
                 HorizontalDivider(color = colors.border, thickness = 1.dp)
 

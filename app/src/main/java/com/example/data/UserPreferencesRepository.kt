@@ -31,6 +31,7 @@ class UserPreferencesRepository(private val context: Context) {
         val SIMPLIFY_DEBTS = booleanPreferencesKey("simplify_debts")
         val AVATAR_PRESET = stringPreferencesKey("avatar_preset")
         val AVATAR_PHOTO_PATH = stringPreferencesKey("avatar_photo_path")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
     private fun profileKey(prefs: Preferences, key: Preferences.Key<String>): Preferences.Key<String> {
@@ -65,7 +66,8 @@ class UserPreferencesRepository(private val context: Context) {
                 reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
                 monthStartDay = (prefs[Keys.MONTH_START_DAY] ?: 1).coerceIn(1, 28),
                 themeMode = themeMode,
-                simplifyDebts = prefs[Keys.SIMPLIFY_DEBTS] ?: true
+                simplifyDebts = prefs[Keys.SIMPLIFY_DEBTS] ?: true,
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
             )
         }
 
@@ -101,6 +103,12 @@ class UserPreferencesRepository(private val context: Context) {
         context.hisabDataStore.edit {
             it[profileKey(it, Keys.AVATAR_PRESET)] = preset
             it[profileKey(it, Keys.AVATAR_PHOTO_PATH)] = photoPath
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.hisabDataStore.edit {
+            it[Keys.ONBOARDING_COMPLETED] = completed
         }
     }
 

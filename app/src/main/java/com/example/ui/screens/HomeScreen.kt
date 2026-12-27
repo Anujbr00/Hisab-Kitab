@@ -46,10 +46,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.categoryById
 import com.example.data.computePersonStats
 import com.example.data.daysInMonth
 import com.example.data.formatInr
 import com.example.data.monthPrefix
+import com.example.ui.components.CategoryDonutChart
 import com.example.ui.components.HisabCard
 import com.example.ui.components.PersonAvatar
 import com.example.ui.components.ProfileAvatar
@@ -72,6 +74,7 @@ fun HomeScreen(
     onNextMonth: () -> Unit,
     onOpenGroups: () -> Unit,
     onOpenPerson: (String) -> Unit,
+    onOpenSpending: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisabTheme.colors
@@ -100,8 +103,13 @@ fun HomeScreen(
         .filter { it.date.startsWith(mPrefix) }
         .mapNotNull { it.date.split("-").getOrNull(2)?.toIntOrNull() }
         .toSet()
-    val expenseDays = state.expenses
-        .filter { it.date.startsWith(mPrefix) }
+    val monthExpenses = state.expenses.filter { it.date.startsWith(mPrefix) }
+    val monthSpentTotal = monthExpenses.sumOf { it.amount }
+    val expenseByCat = monthExpenses
+        .groupBy { it.categoryId }
+        .map { (catId, list) -> categoryById(catId) to list.sumOf { it.amount } }
+        .sortedByDescending { it.second }
+    val expenseDays = monthExpenses
         .mapNotNull { it.date.split("-").getOrNull(2)?.toIntOrNull() }
         .toSet()
 
@@ -370,9 +378,53 @@ fun HomeScreen(
             }
         }
 
+        // Expense Breakdown Pie Chart Card
+        item {
+            StaggeredEntrance(index = 2, triggerKey = mPrefix) {
+                HisabCard(modifier = Modifier.testTag("home_expense_breakdown_card")) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_expense_breakdown_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.text
+                        )
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .testTag("home_view_spending_link")
+                                .pressClickable(pressedScale = 0.94f, onClick = onOpenSpending)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_view_spending),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+                    CategoryDonutChart(
+                        items = expenseByCat,
+                        total = monthSpentTotal,
+                        animationKey = "$mPrefix-${monthExpenses.size}-$monthSpentTotal",
+                        hideAmounts = hide,
+                        maxLegendItems = 4
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+        }
+
         // Recent Entries Card
         item {
-            StaggeredEntrance(index = 2) {
+            StaggeredEntrance(index = 3) {
                 HisabCard {
                     Row(
                         modifier = Modifier

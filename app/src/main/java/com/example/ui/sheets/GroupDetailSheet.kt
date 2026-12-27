@@ -77,7 +77,7 @@ import com.example.data.formatInr
 import com.example.data.hasOperator
 import com.example.ui.components.CalculatorKeypad
 import com.example.ui.components.HisabCard
-import com.example.ui.components.SegmentedToggle
+import com.example.ui.components.SegmentedControl
 import com.example.ui.components.SettingSwitch
 import com.example.ui.theme.HisabTheme
 import kotlin.math.abs
@@ -185,7 +185,7 @@ fun GroupDetailSheet(
                     color = colors.textMuted
                 )
                 Spacer(modifier = Modifier.height(14.dp))
-                SegmentedToggle(
+                SegmentedControl(
                     options = GroupDetailTab.entries.map { it.label },
                     selectedIndex = activeTab.ordinal,
                     onSelect = { onSelectTab(GroupDetailTab.entries[it]) },
@@ -581,12 +581,16 @@ fun NewGroupSheet(
                                 .clip(RoundedCornerShape(999.dp))
                                 .clickable { splitPref = opt }
                         ) {
-                            Text(
-                                opt,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (active) colors.primaryButtonFg else colors.textMuted,
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    opt,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (active) colors.primaryButtonFg else colors.textMuted
+                                )
+                            }
                         }
                     }
                 }
@@ -734,7 +738,7 @@ fun GroupAddTxSheet(
             ) {
                 Icon(Icons.Filled.Close, stringResource(R.string.action_close), tint = colors.text)
             }
-            SegmentedToggle(
+            SegmentedControl(
                 options = listOf("Expense", "Loan"),
                 selectedIndex = if (mode == "expense") 0 else 1,
                 onSelect = { idx ->

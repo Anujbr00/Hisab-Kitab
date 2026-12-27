@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -75,6 +77,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -245,7 +248,8 @@ fun FloatingBottomNav(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
                 val totalW = maxWidth
                 val fabW = 68.dp
@@ -265,9 +269,10 @@ fun FloatingBottomNav(
                     label = "nav_pill_offset"
                 )
 
-                // Sliding active pill behind selected tab icon
+                // Sliding active pill centered vertically behind selected tab icon
                 Box(
                     modifier = Modifier
+                        .align(Alignment.CenterStart)
                         .offset(x = animatedOffset)
                         .size(48.dp)
                         .clip(CircleShape)
@@ -396,75 +401,97 @@ private fun NavIconSlot(
 }
 
 @Composable
-fun SegmentedToggle(
+fun SegmentedControl(
     options: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    testTagPrefix: String = "seg"
+    testTagPrefix: String = "seg",
+    optionTestTags: List<String>? = null,
+    trackColor: Color = HisabTheme.colors.card2,
+    trackBorder: BorderStroke? = null,
+    indicatorColor: Color = HisabTheme.colors.card3,
+    selectedTextColor: Color = HisabTheme.colors.text,
+    unselectedTextColor: Color = HisabTheme.colors.textMuted,
+    inset: Dp = 4.dp,
+    minTouchHeight: Dp = 48.dp,
+    horizontalTextPadding: Dp = 8.dp
 ) {
-    val colors = HisabTheme.colors
+    if (options.isEmpty()) return
     val reducedMotion = LocalReducedMotion.current
-    val safeIdx = selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
+    val count = options.size
+    val safeIdx = selectedIndex.coerceIn(0, count - 1)
+    val animatedIndex by animateFloatAsState(
+        targetValue = safeIdx.toFloat(),
+        animationSpec = if (reducedMotion) tween(0) else spring(
+            dampingRatio = 0.80f,
+            stiffness = 460f
+        ),
+        label = "seg_active_index"
+    )
+    val minInnerHeight = (minTouchHeight - inset * 2).coerceAtLeast(32.dp)
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = minTouchHeight)
             .clip(RoundedCornerShape(999.dp))
-            .background(colors.card2)
-            .padding(4.dp)
+            .background(trackColor)
+            .then(
+                if (trackBorder != null) Modifier.border(trackBorder, RoundedCornerShape(999.dp))
+                else Modifier
+            )
+            .padding(inset)
     ) {
-        val gap = 4.dp
-        val count = options.size.coerceAtLeast(1)
-        val pillW = (maxWidth - gap * (count - 1)) / count.toFloat()
-        val pillOffset by animateDpAsState(
-            targetValue = (pillW + gap) * safeIdx,
-            animationSpec = if (reducedMotion) tween(0) else spring(
-                dampingRatio = 0.80f,
-                stiffness = 460f
-            ),
-            label = "seg_pill_offset"
-        )
-
-        // Sliding pill background
         Box(
             modifier = Modifier
-                .offset(x = pillOffset)
-                .width(pillW)
-                .height(40.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(colors.card3)
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(gap)
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
         ) {
-            options.forEachIndexed { idx, label ->
-                val active = idx == safeIdx
-                val txtColor by animateColorAsState(
-                    targetValue = if (active) colors.text else colors.textMuted,
-                    animationSpec = tween(if (reducedMotion) 0 else 180),
-                    label = "seg_txt_$idx"
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .testTag("${testTagPrefix}_$idx")
-                        .clickable { onSelect(idx) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = txtColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp)
+            // Sliding highlight sized directly from the inner track bounds (1/count width, full inner height)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(1f / count)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        translationX = size.width * animatedIndex
+                    }
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(indicatorColor)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                options.forEachIndexed { idx, label ->
+                    val active = idx == safeIdx
+                    val txtColor by animateColorAsState(
+                        targetValue = if (active) selectedTextColor else unselectedTextColor,
+                        animationSpec = tween(if (reducedMotion) 0 else 180),
+                        label = "seg_txt_$idx"
                     )
+                    val tag = optionTestTags?.getOrNull(idx) ?: "${testTagPrefix}_$idx"
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .heightIn(min = minInnerHeight)
+                            .clip(RoundedCornerShape(999.dp))
+                            .testTag(tag)
+                            .clickable { onSelect(idx) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = txtColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = horizontalTextPadding, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }

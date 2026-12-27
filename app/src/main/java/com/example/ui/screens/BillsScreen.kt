@@ -39,7 +39,7 @@ import com.example.data.computeEmiSchedule
 import com.example.data.formatInr
 import com.example.ui.components.HisabCard
 import com.example.ui.components.LocalReducedMotion
-import com.example.ui.components.SegmentedToggle
+import com.example.ui.components.SegmentedControl
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.pressClickable
 import com.example.ui.theme.HisabTheme
@@ -95,7 +95,7 @@ fun BillsScreen(
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
-            SegmentedToggle(
+            SegmentedControl(
                 options = listOf("Subscriptions", "EMI Loans"),
                 selectedIndex = if (isSubs) 0 else 1,
                 onSelect = { onSelectBillsTab(if (it == 0) BillsTab.SUBS else BillsTab.EMIS) },

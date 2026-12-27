@@ -35,7 +35,7 @@ import com.example.data.computeEmiSchedule
 import com.example.data.formatInr
 import com.example.data.todayIso
 import com.example.ui.components.HisabCard
-import com.example.ui.components.SegmentedToggle
+import com.example.ui.components.SegmentedControl
 import com.example.ui.theme.HisabTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,7 +93,7 @@ fun NewSubscriptionSheet(
             Spacer(modifier = Modifier.height(10.dp))
             Text("Cycle", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
             Spacer(modifier = Modifier.height(6.dp))
-            SegmentedToggle(
+            SegmentedControl(
                 options = listOf("Monthly", "Quarterly", "Yearly"),
                 selectedIndex = cycleIdx,
                 onSelect = { cycleIdx = it }

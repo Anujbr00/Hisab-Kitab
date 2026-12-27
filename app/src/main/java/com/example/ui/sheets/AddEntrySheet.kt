@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -68,7 +69,7 @@ import com.example.data.hasOperator
 import com.example.data.todayIso
 import com.example.ui.components.CalculatorKeypad
 import com.example.ui.components.PersonAvatar
-import com.example.ui.components.SegmentedToggle
+import com.example.ui.components.SegmentedControl
 import com.example.ui.theme.HisabTheme
 
 @Composable
@@ -142,7 +143,7 @@ fun AddEntrySheet(
                     tint = colors.text
                 )
             }
-            SegmentedToggle(
+            SegmentedControl(
                 options = AddMode.entries.map { it.label },
                 selectedIndex = mode.ordinal,
                 onSelect = { mode = AddMode.entries[it] },
@@ -152,33 +153,52 @@ fun AddEntrySheet(
         }
         HorizontalDivider(color = colors.border, thickness = 1.dp)
 
-        // Scrollable form body
+        // Flexible middle section: amount centers vertically in all remaining space;
+        // fields sit directly above the keypad and scroll safely on small screens or IME open.
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 10.dp)
+                .fillMaxWidth()
         ) {
-            Text(
-                text = "₹$expr",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 46.sp,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = colors.text,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text(
-                text = if (hasOperator(expr)) "= ${formatInr(amount)}" else "",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.amber,
-                textAlign = TextAlign.Center,
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "₹$expr",
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontSize = 46.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.text,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (hasOperator(expr)) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "= ${formatInr(amount)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.amber,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(20.dp)
-            )
-
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 16.dp)
+            ) {
             if (isDebt) {
                 val isVerified = selectedPerson?.verified == true
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -405,17 +425,28 @@ fun AddEntrySheet(
                                 .clip(RoundedCornerShape(999.dp))
                                 .clickable { categoryId = cat.id }
                         ) {
-                            Text(
-                                text = cat.name,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (active) colors.primaryButtonFg else colors.textMuted,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = cat.icon,
+                                    contentDescription = null,
+                                    tint = if (active) colors.primaryButtonFg else cat.color,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = cat.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) colors.primaryButtonFg else colors.textMuted
+                                )
+                            }
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            }
         }
 
         // Sticky keypad footer

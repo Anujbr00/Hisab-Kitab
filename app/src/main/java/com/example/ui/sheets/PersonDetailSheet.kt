@@ -262,12 +262,16 @@ fun PersonDetailSheet(
                                                 .testTag("verify_debt_${debt.id}")
                                                 .clickable { onVerifyDebt(debt.id) }
                                         ) {
-                                            Text(
-                                                text = "Verify ✓",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = colors.primaryButtonFg,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "Verify ✓",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.primaryButtonFg
+                                                )
+                                            }
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
@@ -278,12 +282,16 @@ fun PersonDetailSheet(
                                                 .testTag("remove_debt_${debt.id}")
                                                 .clickable { onDeleteDebt(debt.id) }
                                         ) {
-                                            Text(
-                                                text = "Remove",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = colors.red,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "Remove",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.red
+                                                )
+                                            }
                                         }
                                     }
                                 }

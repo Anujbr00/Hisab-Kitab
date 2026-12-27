@@ -29,9 +29,7 @@ class HisabRepository(
     val userPrefs: Flow<UserPrefs> = prefs.prefsFlow
 
     suspend fun seedIfEmpty() {
-        if (ledgerSync == null && dao.countPeople() == 0) {
-            seedDemoData()
-        }
+        // Fresh installs intentionally start empty with no pre-populated entries.
     }
 
     suspend fun resetDemoData() {

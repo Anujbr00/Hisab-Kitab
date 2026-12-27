@@ -63,7 +63,7 @@ import androidx.compose.animation.togetherWith
 import com.example.data.FemaleAvatarPresets
 import com.example.data.MaleAvatarPresets
 import com.example.data.normalizeAvatarPreset
-import com.example.ui.components.SegmentedToggle
+import com.example.ui.components.SegmentedControl
 
 /**
  * Reusable avatar selection controls (Photo Picker + Male/Female tabs with 15 generated
@@ -161,7 +161,7 @@ fun AvatarPickerControls(
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-        SegmentedToggle(
+        SegmentedControl(
             options = listOf("Male (15)", "Female (15)"),
             selectedIndex = genderTab,
             onSelect = { genderTab = it },

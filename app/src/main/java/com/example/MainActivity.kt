@@ -84,19 +84,30 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val vm: HisabViewModel = viewModel(
-                factory = viewModelFactory {
-                    initializer {
-                        val app = checkNotNull(this[APPLICATION_KEY])
-                        val db = HisabDatabase.getInstance(app)
-                        val prefs = UserPreferencesRepository(app)
-                        HisabViewModel(HisabRepository(db.dao(), prefs, db))
+            val prefs = remember { UserPreferencesRepository(applicationContext) }
+            val account by prefs.accountFlow.collectAsStateWithLifecycle(initialValue = null)
+            val selected = account ?: return@setContent
+            androidx.compose.runtime.key(selected) {
+                val owner = remember {
+                    object : androidx.lifecycle.ViewModelStoreOwner {
+                        override val viewModelStore = androidx.lifecycle.ViewModelStore()
                     }
                 }
-            )
-            val state by vm.uiState.collectAsStateWithLifecycle()
-            HisabKitabTheme(themeMode = state.prefs.themeMode) {
-                HisabKitabApp(vm = vm)
+                androidx.compose.runtime.DisposableEffect(owner) {
+                    onDispose { owner.viewModelStore.clear() }
+                }
+                val vm: HisabViewModel = viewModel(viewModelStoreOwner = owner, factory = viewModelFactory {
+                    initializer {
+                        val db = HisabDatabase.getInstance(applicationContext, selected)
+                        val sync = if (selected.isEmpty()) null else com.example.data.LedgerSync(
+                            db, HisabDatabase.getInstance(applicationContext), prefs, selected)
+                        HisabViewModel(HisabRepository(db.dao(), prefs, db, sync))
+                    }
+                })
+                val state by vm.uiState.collectAsStateWithLifecycle()
+                HisabKitabTheme(themeMode = state.prefs.themeMode) {
+                    HisabKitabApp(vm = vm)
+                }
             }
         }
     }
@@ -248,7 +259,14 @@ fun HisabKitabApp(vm: HisabViewModel) {
             enter = slideInVertically { it / 6 } + fadeIn(),
             exit = slideOutVertically { it / 6 } + fadeOut()
         ) {
+            val syncStatus by vm.syncStatus.collectAsStateWithLifecycle()
+            val conflict by vm.syncConflict.collectAsStateWithLifecycle()
             SettingsScreen(
+                syncStatus = syncStatus,
+                conflict = conflict,
+                onSync = { vm.syncLedger() },
+                onResolve = { vm.syncLedger(conflict, it) },
+                onImportGuest = vm::importGuestLedger,
                 state = state,
                 onBack = { showSettings = false },
                 onEditName = { showEditName = true },

@@ -26,8 +26,7 @@ abstract class HisabDatabase : RoomDatabase() {
     abstract fun dao(): HisabDao
 
     companion object {
-        @Volatile
-        private var INSTANCE: HisabDatabase? = null
+        private val instances = mutableMapOf<String, HisabDatabase>()
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -99,15 +98,13 @@ abstract class HisabDatabase : RoomDatabase() {
             }
         }
 
-        fun getInstance(context: Context): HisabDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    HisabDatabase::class.java,
-                    "hisabkitab.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                    .build()
-                    .also { INSTANCE = it }
+        @Synchronized
+        fun getInstance(context: Context, account: String = ""): HisabDatabase {
+            require(account.matches(Regex("[a-zA-Z0-9_-]*")))
+            val name = if (account.isEmpty()) "hisabkitab.db" else "hisabkitab-account-$account.db"
+            return instances.getOrPut(name) {
+                Room.databaseBuilder(context.applicationContext, HisabDatabase::class.java, name)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
             }
         }
     }

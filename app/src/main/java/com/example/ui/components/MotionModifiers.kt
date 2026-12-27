@@ -29,7 +29,7 @@ val LocalReducedMotion = compositionLocalOf { false }
  * Honors [LocalReducedMotion] automatically.
  */
 fun Modifier.pressClickable(
-    pressedScale: Float = 0.965f,
+    pressedScale: Float = 0.985f,
     boundedRipple: Boolean = true,
     enabled: Boolean = true,
     onClick: () -> Unit
@@ -40,7 +40,7 @@ fun Modifier.pressClickable(
     val scale by animateFloatAsState(
         targetValue = if (isPressed && !reducedMotion && enabled) pressedScale else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = 650f
         ),
         label = "press_scale"
@@ -67,8 +67,8 @@ fun StaggeredEntrance(
     index: Int,
     modifier: Modifier = Modifier,
     triggerKey: Any? = Unit,
-    offsetYDp: Float = 18f,
-    delayStepMs: Long = 55L,
+    offsetYDp: Float = 4f,
+    delayStepMs: Long = 12L,
     content: @Composable () -> Unit
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -79,12 +79,12 @@ fun StaggeredEntrance(
             progress.snapTo(1f)
             return@LaunchedEffect
         }
-        val delayMs = (index * delayStepMs).coerceAtMost(320L)
+        val delayMs = (index * delayStepMs).coerceAtMost(48L)
         if (delayMs > 0L) delay(delayMs)
         progress.animateTo(
             targetValue = 1f,
             animationSpec = spring(
-                dampingRatio = 0.84f,
+                dampingRatio = Spring.DampingRatioNoBouncy,
                 stiffness = 380f
             )
         )

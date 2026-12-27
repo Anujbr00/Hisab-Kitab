@@ -77,8 +77,8 @@ fun SpendingScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Row(
@@ -135,10 +135,10 @@ fun SpendingScreen(
                 HisabCard {
                     Text(
                         text = "Monthly trend",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.text
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     WeeklyTrendChart(weeklyTotals = weeklyTotals, animationKey = prefix)
                 }
             }
@@ -149,10 +149,10 @@ fun SpendingScreen(
                 HisabCard {
                     Text(
                         text = "By category",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.text
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     CategoryDonutChart(items = byCat, total = total, animationKey = prefix)
 
                 if (byCat.isNotEmpty()) {
@@ -186,7 +186,7 @@ fun SpendingScreen(
                                 Text(
                                     text = formatInr(amt, hide),
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = "tnum"
                                     ),
                                     color = colors.text

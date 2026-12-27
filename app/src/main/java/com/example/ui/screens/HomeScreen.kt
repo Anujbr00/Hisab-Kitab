@@ -109,7 +109,7 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 112.dp)
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 112.dp)
     ) {
         // Locked Top Bar
         item {
@@ -342,7 +342,7 @@ fun HomeScreen(
                         text = formatInr(if (owedIsLarger) owedToYou else youOwe, hide),
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
                         ),
                         color = colors.text
@@ -360,7 +360,7 @@ fun HomeScreen(
                         text = formatInr(pendToYou + pendYouOwe, hide),
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
                         ),
                         color = colors.textPending,

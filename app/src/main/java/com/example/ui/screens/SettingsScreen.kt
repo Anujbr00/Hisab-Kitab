@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.example.ui.components.LocalReducedMotion
@@ -91,6 +93,11 @@ import com.example.viewmodel.HisabUiState
 @Composable
 fun SettingsScreen(
     state: HisabUiState,
+    syncStatus: String,
+    conflict: String?,
+    onSync: () -> Unit,
+    onResolve: (Boolean) -> Unit,
+    onImportGuest: () -> Unit,
     onBack: () -> Unit,
     onEditName: () -> Unit,
     onEditAvatar: () -> Unit,
@@ -114,6 +121,16 @@ fun SettingsScreen(
     val colors = HisabTheme.colors
     val prefs = state.prefs
     val isSignedIn = prefs.signedInEmail.isNotBlank()
+    var confirmImport by remember { mutableStateOf(false) }
+    if (confirmImport) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmImport = false },
+            title = { Text("Import guest entries?") },
+            text = { Text("Copy this device’s guest ledger to " + prefs.signedInEmail + ". The guest copy stays on this device.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmImport = false; onImportGuest() }) { Text("Import entries") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmImport = false }) { Text("Cancel") } }
+        )
+    }
     val listState = rememberLazyListState()
     val isScrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
@@ -141,9 +158,9 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 12.dp),
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 IconButton(
                     onClick = onBack,
@@ -163,7 +180,7 @@ fun SettingsScreen(
                     text = stringResource(R.string.action_settings),
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontSize = 28.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.7).sp
                     ),
                     color = colors.text,
@@ -185,7 +202,7 @@ fun SettingsScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .clipToBounds(),
-            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 36.dp + navBarBottom)
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 36.dp + navBarBottom)
         ) {
 
             // Profile Header (Avatar + Editable Name + Local storage note)
@@ -199,7 +216,7 @@ fun SettingsScreen(
                             .pressClickable(pressedScale = 0.98f, onClick = onEditName)
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                     ProfileAvatar(
                         name = prefs.username.ifBlank { "Anuj" },
@@ -320,7 +337,7 @@ fun SettingsScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Box(
@@ -367,6 +384,20 @@ fun SettingsScreen(
             }
 
             // Streamlined Quick Actions Row (only real HisabKitab actions)
+            if (isSignedIn) item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                    Text("Account ledger", style = MaterialTheme.typography.titleMedium)
+                    Text(syncStatus, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                    if (conflict == null) {
+                        androidx.compose.material3.TextButton(onClick = onSync) { Text("Sync now") }
+                    } else {
+                        androidx.compose.material3.TextButton(onClick = { onResolve(true) }) { Text("Keep device change") }
+                        androidx.compose.material3.TextButton(onClick = { onResolve(false) }) { Text("Use cloud change") }
+                    }
+                    androidx.compose.material3.TextButton(onClick = { confirmImport = true }) { Text("Import guest entries") }
+                }
+            }
+
             item {
                 StaggeredEntrance(index = 1) {
                     Row(
@@ -425,7 +456,7 @@ fun SettingsScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DarkMode,
@@ -524,7 +555,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Animation,
@@ -575,7 +606,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.VisibilityOff,
@@ -675,7 +706,7 @@ private fun SectionHeader(title: String) {
         text = title,
         style = MaterialTheme.typography.titleLarge.copy(
             fontSize = 18.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.SemiBold
         ),
         color = HisabTheme.colors.text
     )
@@ -749,7 +780,7 @@ private fun SettingsRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.weight(1f)
         ) {
             Icon(

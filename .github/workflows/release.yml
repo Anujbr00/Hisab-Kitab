@@ -52,7 +52,7 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Build debug APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug --no-build-cache
 
       - name: Build signed release APK (if keystore secret is set)
         env:
@@ -62,7 +62,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
-            gradle assembleRelease
+            gradle assembleRelease --no-build-cache
           fi
 
       - name: Prepare release assets

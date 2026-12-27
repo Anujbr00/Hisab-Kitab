@@ -24,11 +24,12 @@ internal open class AccountClient(private val baseUrl: String) {
         token: String? = null,
         method: String = if (body == null) "GET" else "POST"
     ): JSONObject = withContext(Dispatchers.IO) {
-        val cleanBase = baseUrl.trim().trimEnd('/')
-        if (cleanBase.isEmpty() || cleanBase == "unconfigured") {
+        val rawBase = baseUrl.trim().trimEnd('/')
+        if (rawBase.isEmpty() || rawBase == "unconfigured") {
             throw AccountError(0, "Cloud sync is not configured in this build.")
         }
-        val builder = Request.Builder().url("$cleanBase/$path")
+        val apiBase = if (rawBase.endsWith("/api/v1")) rawBase else "$rawBase/api/v1"
+        val builder = Request.Builder().url("$apiBase/$path")
         if (token != null) builder.header("Authorization", "Bearer $token")
         builder.method(method, body?.toString()?.toRequestBody("application/json".toMediaType()))
         client.newCall(builder.build()).execute().use { response ->

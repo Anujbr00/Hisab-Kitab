@@ -14,9 +14,9 @@
     <string name="action_next_month">Next month</string>
     <string name="cd_verified_user">Verified user</string>
     <string name="cd_edit_name">Edit name</string>
-    <string name="auth_title_sign_in">Welcome back</string>
+    <string name="auth_title_sign_in">Your HisabKitab account</string>
     <string name="auth_title_sign_up">Create account</string>
-    <string name="auth_subtitle">Sign in with your email and password stored securely on this device.</string>
+    <string name="auth_subtitle">Use your email to access your account</string>
     <string name="auth_label_name">Full name</string>
     <string name="auth_label_email">Email address</string>
     <string name="auth_label_password">Password</string>
@@ -28,7 +28,7 @@
     <string name="auth_cd_show_password">Show password</string>
     <string name="auth_cd_hide_password">Hide password</string>
     <string name="auth_hint_password_length">Use at least 8 characters.</string>
-    <string name="auth_footer_note">Works offline on this device. Your password is never saved in plain text.</string>
+    <string name="auth_footer_note">Guest entries stay on this device. Sign in to sync your account ledger.</string>
     <string name="settings_section_account">Account</string>
     <string name="settings_sign_in_email">Sign in with email</string>
     <string name="settings_guest_subtitle">Stored locally on this device</string>

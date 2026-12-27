@@ -1,11 +1,11 @@
 package com.example.data
 
-import android.database.sqlite.SQLiteConstraintException
+import java.io.IOException
+import org.json.JSONException
+import org.json.JSONObject
 import android.util.Patterns
 import androidx.room.withTransaction
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.withContext
 import java.util.Locale
 
 sealed class AuthResult {
@@ -16,7 +16,8 @@ sealed class AuthResult {
 class HisabRepository(
     private val dao: HisabDao,
     val prefs: UserPreferencesRepository,
-    private val database: HisabDatabase? = null
+    private val database: HisabDatabase? = null,
+    val ledgerSync: LedgerSync? = null
 ) {
     val people: Flow<List<PersonEntity>> = dao.observePeople()
     val debts: Flow<List<DebtEntity>> = dao.observeDebts()
@@ -28,7 +29,7 @@ class HisabRepository(
     val userPrefs: Flow<UserPrefs> = prefs.prefsFlow
 
     suspend fun seedIfEmpty() {
-        if (dao.countPeople() == 0) {
+        if (ledgerSync == null && dao.countPeople() == 0) {
             seedDemoData()
         }
     }
@@ -214,7 +215,7 @@ class HisabRepository(
     suspend fun addGroupItem(item: GroupItemEntity) = dao.insertGroupItem(item)
     suspend fun deleteGroupItem(itemId: String) = dao.deleteGroupItem(itemId)
 
-    // Local Email/Password Accounts
+    // HisabKitab account service
     suspend fun registerAccount(displayName: String, email: String, password: String): AuthResult {
         val cleanName = displayName.trim()
         val normalizedEmail = email.trim().lowercase(Locale.ROOT)
@@ -231,35 +232,7 @@ class HisabRepository(
             return AuthResult.Error("Password must be at least 8 characters.")
         }
 
-        val existing = dao.findAccountByEmail(normalizedEmail)
-        if (existing != null) {
-            return AuthResult.Error("An account with this email already exists on this device.")
-        }
-
-        val hashed = withContext(Dispatchers.Default) {
-            val chars = password.toCharArray()
-            try {
-                PasswordHasher.hash(chars)
-            } finally {
-                chars.fill('\u0000')
-            }
-        }
-
-        val account = LocalAccountEntity(
-            email = normalizedEmail,
-            displayName = cleanName,
-            passwordHash = hashed.hashBase64,
-            passwordSalt = hashed.saltBase64,
-            hashAlgorithm = hashed.algorithm
-        )
-
-        return try {
-            dao.insertAccount(account)
-            prefs.setSignedInSession(normalizedEmail, cleanName)
-            AuthResult.Success(email = normalizedEmail, displayName = cleanName)
-        } catch (_: SQLiteConstraintException) {
-            AuthResult.Error("An account with this email already exists on this device.")
-        }
+        return authenticate("register", normalizedEmail, password, cleanName)
     }
 
     suspend fun signIn(email: String, password: String): AuthResult {
@@ -271,42 +244,56 @@ class HisabRepository(
             return AuthResult.Error("Please enter your password.")
         }
 
-        val account = dao.findAccountByEmail(normalizedEmail)
-        val matches = if (account != null) {
-            withContext(Dispatchers.Default) {
-                val chars = password.toCharArray()
-                try {
-                    PasswordHasher.verify(
-                        passwordChars = chars,
-                        expectedHashBase64 = account.passwordHash,
-                        saltBase64 = account.passwordSalt,
-                        algorithm = account.hashAlgorithm
-                    )
-                } finally {
-                    chars.fill('\u0000')
-                }
-            }
-        } else {
-            false
-        }
+        return authenticate("login", normalizedEmail, password)
+    }
 
-        if (account == null || !matches) {
-            return AuthResult.Error("Incorrect email or password.")
+    private suspend fun authenticate(action: String, email: String, password: String, name: String? = null): AuthResult {
+        return try {
+            val body = JSONObject().put("email", email).put("password", password)
+            if (name != null) body.put("display_name", name)
+            val account = AccountApi.request("auth/$action", body)
+            val displayName = account.getString("display_name")
+            prefs.setSignedInSession(account.getString("email"), displayName, account.getString("token"), account.getString("user_id"))
+            AuthResult.Success(email, displayName)
+        } catch (e: AccountError) {
+            AuthResult.Error(e.message ?: "Sign-in failed.")
+        } catch (_: IOException) {
+            AuthResult.Error("Could not reach HisabKitab. Check your connection and try again.")
+        } catch (_: JSONException) {
+            AuthResult.Error("The account service returned incomplete details.")
         }
+    }
 
-        prefs.setSignedInSession(account.email, account.displayName)
-        return AuthResult.Success(email = account.email, displayName = account.displayName)
+    suspend fun refreshSession() {
+        val token = prefs.sessionToken() ?: return
+        try {
+            AccountApi.request("auth/me", token = token)
+        } catch (e: AccountError) {
+            if (e.status == 401) prefs.clearSignedInSession(token)
+        } catch (_: IOException) {
+            // The ledger remains available offline.
+        }
     }
 
     suspend fun signOut() {
         prefs.clearSignedInSession()
     }
 
-    suspend fun updateSignedInAccountName(email: String, name: String) {
-        val normalizedEmail = email.trim().lowercase(Locale.ROOT)
+    suspend fun updateProfileName(name: String): String? {
         val cleanName = name.trim()
-        if (normalizedEmail.isNotEmpty() && cleanName.isNotEmpty()) {
-            dao.updateAccountDisplayName(normalizedEmail, cleanName)
+        if (cleanName.isEmpty() || cleanName.length > 60) return "Enter a name of 1 to 60 characters."
+        val token = prefs.sessionToken()
+        if (token != null) {
+            try {
+                AccountApi.request("cloud/me", JSONObject().put("display_name", cleanName), token, "PATCH")
+            } catch (e: AccountError) {
+                if (e.status == 401) prefs.clearSignedInSession(token)
+                return e.message ?: "Could not update your account."
+            } catch (_: IOException) {
+                return "Could not reach HisabKitab. Try again when online."
+            }
         }
+        prefs.setUsername(cleanName)
+        return null
     }
 }

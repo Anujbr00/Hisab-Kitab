@@ -67,7 +67,7 @@ fun BillsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -159,7 +159,7 @@ fun BillsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = sub.name + if (sub.paused) " (Paused)" else "",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (sub.paused) colors.textMuted else colors.text
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -172,7 +172,7 @@ fun BillsScreen(
                             Text(
                                 text = formatInr(sub.amount, hide),
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontFeatureSettings = "tnum"
                                 ),
                                 color = colors.text
@@ -268,7 +268,7 @@ fun BillsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = loan.name,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = colors.text
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
@@ -281,7 +281,7 @@ fun BillsScreen(
                                 Text(
                                     text = if (nextRow != null) formatInr(nextRow.emi, hide) else "Paid",
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = "tnum"
                                     ),
                                     color = if (nextRow != null) colors.text else colors.green

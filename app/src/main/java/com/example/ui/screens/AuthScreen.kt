@@ -56,6 +56,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import java.io.IOException
+import com.example.data.AccountApi
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +80,6 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.LocalReducedMotion
 import com.example.ui.components.SegmentedToggle
-import com.example.ui.components.StaggeredEntrance
 import com.example.ui.theme.HisabTheme
 
 @Composable
@@ -104,6 +107,10 @@ fun AuthScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
+    val scope = rememberCoroutineScope()
+    var checkingServer by remember { mutableStateOf(false) }
+    var serverStatus by remember { mutableStateOf("") }
+
     val submitAction = {
         focusManager.clearFocus()
         if (isSignUp) {
@@ -129,7 +136,7 @@ fun AuthScreen(
         cursorColor = colors.text
     )
 
-    val fieldShape = RoundedCornerShape(16.dp)
+    val fieldShape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = modifier
@@ -143,7 +150,7 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 22.dp, vertical = 8.dp),
+                .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -170,121 +177,69 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 // Header Badge & Title
-                StaggeredEntrance(index = 0) {
-                    Column {
-                        Surface(
-                            modifier = Modifier.size(52.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = colors.card,
-                            border = BorderStroke(1.dp, colors.border)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Lock,
-                                    contentDescription = null,
-                                    tint = colors.green,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text(
-                            text = stringResource(
-                                if (isSignUp) R.string.auth_title_sign_up else R.string.auth_title_sign_in
-                            ),
-                            style = MaterialTheme.typography.displayMedium.copy(
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.8).sp
-                            ),
-                            color = colors.text
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.auth_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textMuted
-                        )
-                    }
+                Column {
+                    Text(
+                        text = stringResource(
+                            if (isSignUp) R.string.auth_title_sign_up else R.string.auth_title_sign_in
+                        ),
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = (-0.8).sp
+                        ),
+                        color = colors.text
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.auth_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
                 // Mode Toggle
-                StaggeredEntrance(index = 1) {
-                    SegmentedToggle(
-                        options = listOf(
-                            stringResource(R.string.auth_action_sign_in),
-                            stringResource(R.string.auth_action_create_account)
-                        ),
-                        selectedIndex = modeIndex,
-                        onSelect = { idx ->
-                            if (modeIndex != idx) {
-                                modeIndex = idx
-                                onClearError()
-                            }
-                        },
-                        testTagPrefix = "auth_mode_toggle"
-                    )
-                }
+                SegmentedToggle(
+                    options = listOf(
+                        stringResource(R.string.auth_action_sign_in),
+                        stringResource(R.string.auth_action_create_account)
+                    ),
+                    selectedIndex = modeIndex,
+                    onSelect = { idx ->
+                        if (modeIndex != idx) {
+                            modeIndex = idx
+                            onClearError()
+                        }
+                    },
+                    testTagPrefix = "auth_mode_toggle"
+                )
 
                 Spacer(modifier = Modifier.height(20.dp))
 
                 // Form Fields
-                StaggeredEntrance(index = 2) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AnimatedVisibility(
-                            visible = isSignUp,
-                            enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically() + fadeIn(),
-                            exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically() + fadeOut()
-                        ) {
-                            OutlinedTextField(
-                                value = fullName,
-                                onValueChange = {
-                                    fullName = it
-                                    if (errorMessage != null) onClearError()
-                                },
-                                label = { Text(stringResource(R.string.auth_label_name)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.PersonOutline,
-                                        contentDescription = null
-                                    )
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Words,
-                                    imeAction = ImeAction.Next
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                ),
-                                shape = fieldShape,
-                                colors = fieldColors,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("auth_name_input")
-                            )
-                        }
-
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AnimatedVisibility(
+                        visible = isSignUp,
+                        enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically() + fadeIn(),
+                        exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically() + fadeOut()
+                    ) {
                         OutlinedTextField(
-                            value = email,
+                            value = fullName,
                             onValueChange = {
-                                email = it
+                                fullName = it
                                 if (errorMessage != null) onClearError()
                             },
-                            label = { Text(stringResource(R.string.auth_label_email)) },
+                            label = { Text(stringResource(R.string.auth_label_name)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Outlined.Email,
+                                    imageVector = Icons.Outlined.PersonOutline,
                                     contentDescription = null
                                 )
                             },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Email,
+                                capitalization = KeyboardCapitalization.Words,
                                 imeAction = ImeAction.Next
                             ),
                             keyboardActions = KeyboardActions(
@@ -294,93 +249,121 @@ fun AuthScreen(
                             colors = fieldColors,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("auth_email_input")
+                                .testTag("auth_name_input")
                         )
+                    }
 
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = {
-                                password = it
-                                if (errorMessage != null) onClearError()
-                            },
-                            label = { Text(stringResource(R.string.auth_label_password)) },
-                            leadingIcon = {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = {
+                            email = it
+                            if (errorMessage != null) onClearError()
+                        },
+                        label = { Text(stringResource(R.string.auth_label_email)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Email,
+                                contentDescription = null
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        ),
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_email_input")
+                    )
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            if (errorMessage != null) onClearError()
+                        },
+                        label = { Text(stringResource(R.string.auth_label_password)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = null
+                            )
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { passwordVisible = !passwordVisible },
+                                modifier = Modifier.testTag("auth_toggle_password")
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Lock,
-                                    contentDescription = null
-                                )
-                            },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { passwordVisible = !passwordVisible },
-                                    modifier = Modifier.testTag("auth_toggle_password")
-                                ) {
-                                    Icon(
-                                        imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                        contentDescription = stringResource(
-                                            if (passwordVisible) R.string.auth_cd_hide_password else R.string.auth_cd_show_password
-                                        )
+                                    imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = stringResource(
+                                        if (passwordVisible) R.string.auth_cd_hide_password else R.string.auth_cd_show_password
                                     )
-                                }
-                            },
-                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = if (isSignUp) ImeAction.Next else ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onNext = { focusManager.moveFocus(FocusDirection.Down) },
-                                onDone = { submitAction() }
-                            ),
-                            shape = fieldShape,
-                            colors = fieldColors,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("auth_password_input")
-                        )
-
-                        AnimatedVisibility(
-                            visible = isSignUp,
-                            enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically() + fadeIn(),
-                            exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically() + fadeOut()
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = confirmPassword,
-                                    onValueChange = {
-                                        confirmPassword = it
-                                        if (errorMessage != null) onClearError()
-                                    },
-                                    label = { Text(stringResource(R.string.auth_label_confirm_password)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Lock,
-                                            contentDescription = null
-                                        )
-                                    },
-                                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Password,
-                                        imeAction = ImeAction.Done
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = { submitAction() }
-                                    ),
-                                    shape = fieldShape,
-                                    colors = fieldColors,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("auth_confirm_password_input")
-                                )
-                                Text(
-                                    text = stringResource(R.string.auth_hint_password_length),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.textMuted,
-                                    modifier = Modifier.padding(start = 4.dp)
                                 )
                             }
+                        },
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = if (isSignUp) ImeAction.Next else ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                            onDone = { submitAction() }
+                        ),
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_password_input")
+                    )
+
+                    AnimatedVisibility(
+                        visible = isSignUp,
+                        enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically() + fadeIn(),
+                        exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically() + fadeOut()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = confirmPassword,
+                                onValueChange = {
+                                    confirmPassword = it
+                                    if (errorMessage != null) onClearError()
+                                },
+                                label = { Text(stringResource(R.string.auth_label_confirm_password)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Lock,
+                                        contentDescription = null
+                                    )
+                                },
+                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = { submitAction() }
+                                ),
+                                shape = fieldShape,
+                                colors = fieldColors,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_confirm_password_input")
+                            )
+                            Text(
+                                text = stringResource(R.string.auth_hint_password_length),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMuted,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
                         }
                     }
                 }
@@ -403,7 +386,7 @@ fun AuthScreen(
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ErrorOutline,
@@ -420,64 +403,86 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 // Submit CTA
-                StaggeredEntrance(index = 3) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = submitAction,
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primaryButtonBg,
+                            contentColor = colors.primaryButtonFg,
+                            disabledContainerColor = colors.primaryButtonBg.copy(alpha = 0.6f),
+                            disabledContentColor = colors.primaryButtonFg.copy(alpha = 0.7f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .testTag("auth_submit_button")
                     ) {
-                        Button(
-                            onClick = submitAction,
-                            enabled = !isLoading,
-                            shape = RoundedCornerShape(999.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.primaryButtonBg,
-                                contentColor = colors.primaryButtonFg,
-                                disabledContainerColor = colors.primaryButtonBg.copy(alpha = 0.6f),
-                                disabledContentColor = colors.primaryButtonFg.copy(alpha = 0.7f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .testTag("auth_submit_button")
-                        ) {
-                            if (isLoading) {
-                                CircularProgressIndicator(
-                                    color = colors.primaryButtonFg,
-                                    strokeWidth = 2.5.dp,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            } else {
-                                Text(
-                                    text = stringResource(
-                                        if (isSignUp) R.string.auth_action_create_account else R.string.auth_action_sign_in
-                                    ),
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    )
-                                )
-                            }
-                        }
-
-                        TextButton(
-                            onClick = onClose,
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("auth_skip_button")
-                        ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                color = colors.primaryButtonFg,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
                             Text(
-                                text = stringResource(R.string.auth_action_continue_guest),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.textMuted
+                                text = stringResource(
+                                    if (isSignUp) R.string.auth_action_create_account else R.string.auth_action_sign_in
+                                ),
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 16.sp
+                                )
                             )
                         }
+                    }
+
+                    TextButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("auth_skip_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.auth_action_continue_guest),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.textMuted
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
+
+                TextButton(
+                    enabled = !checkingServer && !isLoading,
+                    onClick = {
+                        checkingServer = true
+                        scope.launch {
+                            serverStatus = try {
+                                val health = AccountApi.request("health")
+                                if (health.optString("status") == "ok") "Connected to HisabKitab" else "Server unavailable"
+                            } catch (_: IOException) {
+                                "Could not reach HisabKitab"
+                            } finally {
+                                checkingServer = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(if (checkingServer) "Checking connection…" else "Test server connection")
+                }
+                if (serverStatus.isNotEmpty()) {
+                    Text(serverStatus, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.align(Alignment.CenterHorizontally), color = colors.text)
+                }
 
                 Text(
                     text = stringResource(R.string.auth_footer_note),

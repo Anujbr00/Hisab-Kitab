@@ -35,6 +35,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -182,9 +185,67 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         initialValue = HisabUiState()
     )
 
+    private val _syncStatus = MutableStateFlow("Waiting to sync")
+    val syncStatus = _syncStatus.asStateFlow()
+    private val _syncConflict = MutableStateFlow<String?>(null)
+    val syncConflict = _syncConflict.asStateFlow()
+    private val syncGate = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun runSync(resolve: String? = null, keepDevice: Boolean = false) {
+        val sync = repo.ledgerSync ?: return
+        if (!syncGate.tryLock()) return
+        try {
+            _syncStatus.value = "Syncing…"
+            sync.synchronize(resolve, keepDevice)
+            _syncConflict.value = null
+            _syncStatus.value = "Ledger synced"
+        } catch (e: com.example.data.LedgerConflict) {
+            _syncConflict.value = e.entry
+            _syncStatus.value = "Two devices changed the same entry: " + e.entry
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: com.example.data.AccountError) {
+            if (e.status == 401) repo.refreshSession()
+            _syncStatus.value = "Sync paused. Sign in or try again."
+        } catch (e: Exception) {
+            _syncStatus.value = "Sync paused. Your changes are saved on this device."
+        } finally {
+            syncGate.unlock()
+        }
+    }
+
+    fun syncLedger(resolve: String? = null, keepDevice: Boolean = false) {
+        viewModelScope.launch { runSync(resolve, keepDevice) }
+    }
+
+    fun importGuestLedger() {
+        viewModelScope.launch {
+            val added = repo.ledgerSync?.importGuest() ?: return@launch
+            showToast(if (added) "Guest entries copied to your account" else "Guest ledger already imported")
+            runSync()
+        }
+    }
+
     init {
+        if (repo.ledgerSync != null) {
+            viewModelScope.launch {
+                @OptIn(kotlinx.coroutines.FlowPreview::class)
+                combine(repo.people, repo.debts, repo.expenses, repo.subscriptions, dataFlow2) { p, d, e, s, other ->
+                    listOf(p, d, e, s, other)
+                }.distinctUntilChanged().drop(1).debounce(800).collect {
+                    if (_syncConflict.value == null) runSync()
+                }
+            }
+        }
         viewModelScope.launch {
             repo.seedIfEmpty()
+            repo.refreshSession()
+            if (repo.ledgerSync != null) {
+                while (true) {
+                    if (_syncConflict.value == null) runSync()
+                    kotlinx.coroutines.delay(30_000)
+                }
+            }
         }
     }
 
@@ -232,12 +293,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     }
 
     fun setUsername(name: String) = viewModelScope.launch {
-        repo.prefs.setUsername(name)
-        val signedInEmail = uiState.value.prefs.signedInEmail
-        if (signedInEmail.isNotBlank()) {
-            repo.updateSignedInAccountName(signedInEmail, name)
-        }
-        showToast("Name updated")
+        showToast(repo.updateProfileName(name) ?: "Name updated")
     }
 
     // Email & Password Authentication

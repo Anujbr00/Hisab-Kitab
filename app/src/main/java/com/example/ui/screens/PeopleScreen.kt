@@ -75,7 +75,7 @@ fun PeopleScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -225,7 +225,7 @@ fun PeopleScreen(
                                 Text(
                                     text = formatInr(abs(stats.confirmed), hide),
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = "tnum"
                                     ),
                                     color = amtColor
@@ -318,7 +318,7 @@ fun PeopleScreen(
                                 Column {
                                     Text(
                                         text = group.name,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = colors.text
                                     )
                                     Text(
@@ -332,7 +332,7 @@ fun PeopleScreen(
                                 Text(
                                     text = formatInr(abs(net.total), hide = false),
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = "tnum"
                                     ),
                                     color = col

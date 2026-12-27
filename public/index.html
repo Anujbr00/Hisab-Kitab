@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HisabKitab — Personal Ledger for Expenses, Debts &amp; Bills</title>
+  <meta name="description" content="Track daily expenses, money lent and owed, split bill groups, subscriptions, and EMI loans in one calm, offline-first Android ledger.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #000000;
+      --surface-1: #0e0e10;
+      --surface-2: #161618;
+      --surface-3: #202024;
+      --text: #f5f5f7;
+      --text-secondary: #a1a1aa;
+      --text-muted: #6e6e73;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --accent: #2f80ed;
+      --accent-soft: rgba(47, 128, 237, 0.15);
+      --positive: #30d158;
+      --positive-soft: rgba(48, 209, 88, 0.14);
+      --negative: #ff453a;
+      --negative-soft: rgba(255, 69, 58, 0.14);
+      --amber: #ff9f43;
+      --radius: 14px;
+      --radius-sm: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      line-height: 1.55;
+      background: var(--bg);
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(0, 0, 0, 0.84);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      transition: color 150ms ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 18px;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .btn-primary {
+      background: var(--text);
+      color: #0e0e10;
+    }
+
+    .btn-primary:hover {
+      background: #e2e2e7;
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-3);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 64px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 48px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }
+
+    .eyebrow-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--positive);
+    }
+
+    h1 {
+      font-size: clamp(34px, 4.4vw, 48px);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      font-weight: 600;
+      margin-bottom: 20px;
+      color: var(--text);
+    }
+
+    .hero-copy {
+      font-size: 17px;
+      color: var(--text-secondary);
+      max-width: 48ch;
+      margin-bottom: 28px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    /* Ledger Preview Card (The bright, crafted moment) */
+    .ledger-card {
+      background: var(--surface-1);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 24px;
+    }
+
+    .ledger-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .ledger-label {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .ledger-balance {
+      font-size: 34px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--positive);
+      background: var(--positive-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 500;
+    }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+    }
+
+    .stat-box .label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .stat-box .value {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .val-pos { color: var(--positive); }
+    .val-neg { color: var(--negative); }
+    .val-amber { color: var(--amber); }
+
+    .ledger-rows {
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .ledger-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      padding: 10px 8px;
+      border-radius: 8px;
+    }
+
+    .ledger-row:hover {
+      background: var(--surface-2);
+    }
+
+    .row-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .row-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .row-amount {
+      font-size: 14px;
+      font-weight: 600;
+      text-align: right;
+    }
+
+    /* Sections */
+    section {
+      padding: 64px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-head {
+      max-width: 56ch;
+      margin-bottom: 36px;
+    }
+
+    .section-head h2 {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+
+    .section-head p {
+      color: var(--text-secondary);
+      font-size: 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface-1);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+
+    .card h3 {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .card p {
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    /* Sync architecture band */
+    .sync-panel {
+      background: var(--surface-1);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .sync-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sync-list li {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    .sync-list strong {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .check {
+      color: var(--accent);
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .code-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 18px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      overflow-x: auto;
+    }
+
+    .code-card .k { color: var(--text); }
+    .code-card .g { color: var(--positive); }
+    .code-card .b { color: var(--accent); }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0;
+      color: var(--text-muted);
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 860px) {
+      .hero, .sync-panel, .grid-3, .grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .nav-links {
+        display: none;
+      }
+      .hero {
+        padding: 48px 0 40px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a href="#" class="brand">
+        <span class="brand-mark">₹</span>
+        <span>HisabKitab</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Ledger</a>
+        <a href="#sync">Cloud Sync</a>
+        <a href="#privacy">Offline &amp; Backups</a>
+      </nav>
+      <a href="#sync" class="btn btn-secondary">Android + Rust Sync</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" style="border-top: none;">
+      <div>
+        <div class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          <span>Offline-first Android ledger</span>
+        </div>
+        <h1>Every rupee lent, owed, and spent in one account book</h1>
+        <p class="hero-copy">
+          HisabKitab keeps your daily expenses, personal IOUs, split bill groups, recurring subscriptions, and EMI loans organized on your device—with optional account-scoped cloud sync when you sign in.
+        </p>
+        <div class="hero-actions">
+          <a href="#features" class="btn btn-primary">Explore the ledger</a>
+          <a href="#privacy" class="btn btn-secondary">How data stays yours</a>
+        </div>
+      </div>
+
+      <div class="ledger-card" aria-label="Sample ledger overview">
+        <div class="ledger-top">
+          <div>
+            <div class="ledger-label">Net balance · December 2026</div>
+            <div class="ledger-balance tabular">+₹4,200</div>
+          </div>
+          <span class="sync-pill">Ledger synced</span>
+        </div>
+
+        <div class="summary-strip">
+          <div class="stat-box">
+            <div class="label">They owe you</div>
+            <div class="value val-pos tabular">₹5,400</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">You owe</div>
+            <div class="value val-neg tabular">₹1,200</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">Spent</div>
+            <div class="value val-amber tabular">₹14,490</div>
+          </div>
+        </div>
+
+        <div class="ledger-rows">
+          <div class="ledger-row">
+            <div>
+              <div class="row-title">Sanjay · Trip tickets</div>
+              <div class="row-meta">Confirmed via UPI · They owe</div>
+            </div>
+            <div class="row-amount val-pos tabular">+₹5,000</div>
+          </div>
+          <div class="ledger-row">
+            <div>
+              <div class="row-title">Priya · Electricity share</div>
+              <div class="row-meta">Confirmed · You owe</div>
+            </div>
+            <div class="row-amount val-neg tabular">-₹1,200</div>
+          </div>
+          <div class="ledger-row">
+            <div>
+              <div class="row-title">Friday dinners · Split group</div>
+              <div class="row-meta">4 members · Paid by You</div>
+            </div>
+            <div class="row-amount tabular">₹555</div>
+          </div>
+          <div class="ledger-row">
+            <div>
+              <div class="row-title">Jio Fiber · Monthly</div>
+              <div class="row-meta">Subscription · Active</div>
+            </div>
+            <div class="row-amount tabular">₹599</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="section-head">
+        <h2>Built for the numbers people actually track</h2>
+        <p>Five focused tabs replace scattered notes and spreadsheets without hiding figures behind clutter.</p>
+      </div>
+      <div class="grid-3">
+        <article class="card">
+          <h3><span class="dot" style="background: var(--positive);"></span>People &amp; Debts</h3>
+          <p>Separate what others owe you from what you owe, track pending vs. confirmed entries, and simplify group balances.</p>
+        </article>
+        <article class="card">
+          <h3><span class="dot" style="background: var(--amber);"></span>Expenses &amp; Categories</h3>
+          <p>Log daily spending across Food, Groceries, Transport, Rent, Shopping, and more with a custom month start day.</p>
+        </article>
+        <article class="card">
+          <h3><span class="dot" style="background: var(--accent);"></span>Split Groups</h3>
+          <p>Create trip or dinner groups, record who paid, and split expenses across members with clear settlement totals.</p>
+        </article>
+        <article class="card">
+          <h3><span class="dot" style="background: #64d2ff;"></span>Subscriptions</h3>
+          <p>Keep monthly and recurring bills in one list with pause and resume controls so renewals never catch you off guard.</p>
+        </article>
+        <article class="card">
+          <h3><span class="dot" style="background: #ffd60a;"></span>EMI Loans</h3>
+          <p>Track principal, annual interest rate, tenure in months, and paid instalments with automatic schedule calculation.</p>
+        </article>
+        <article class="card">
+          <h3><span class="dot" style="background: var(--text-secondary);"></span>Privacy &amp; Motion</h3>
+          <p>Toggle hide-amounts mode in public, switch between AMOLED Dark and Light themes, or enable reduced motion.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="sync">
+      <div class="section-head">
+        <h2>Account-scoped cloud sync with guest isolation</h2>
+        <p>Use the app offline as a guest, or sign in to sync across devices without mixing local guest entries into another account.</p>
+      </div>
+      <div class="sync-panel">
+        <ul class="sync-list">
+          <li>
+            <span class="check">✓</span>
+            <div><strong>Separate Room databases.</strong> Guest data and each signed-in account live in isolated on-device SQLite databases.</div>
+          </li>
+          <li>
+            <span class="check">✓</span>
+            <div><strong>Explicit guest import.</strong> Signing in never silently uploads guest entries—you choose when to copy them into your account.</div>
+          </li>
+          <li>
+            <span class="check">✓</span>
+            <div><strong>Revision-checked sync.</strong> Pull and push changes by revision against the Rust backend with conflict prompts if two devices edit the same entry.</div>
+          </li>
+        </ul>
+        <pre class="code-card mono"><code><span class="k">GET</span>  /api/v1/cloud/sync/pull?cursor=0
+<span class="k">POST</span> /api/v1/cloud/sync/push
+{
+  <span class="b">"entity_type"</span>: <span class="g">"android_ledger_entry"</span>,
+  <span class="b">"id"</span>: <span class="g">"debts/d_91a4"</span>,
+  <span class="b">"base_revision"</span>: 1,
+  <span class="b">"deleted"</span>: false
+}</code></pre>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <div class="section-head">
+        <h2>Portable backups and CSV export</h2>
+        <p>Your ledger never gets locked inside a proprietary format.</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Full JSON Backup &amp; Restore</h3>
+          <p>Export your entire ledger and preferences to a local JSON file and preview before restoring onto any device.</p>
+        </div>
+        <div class="card">
+          <h3>One-Tap CSV Export</h3>
+          <p>Generate a clean CSV of people, debts, expenses, subscriptions, loans, and split groups whenever you need a spreadsheet.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <span>HisabKitab — Jetpack Compose &amp; Room</span>
+    <span>Calm, exact personal ledger</span>
+  </footer>
+</body>
+</html>

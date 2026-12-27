@@ -48,7 +48,7 @@ data class HisabBackup(
             append("• ${subscriptions.size} subscriptions\n")
             append("• ${loans.size} EMI loans\n")
             append("• ${groups.size} groups (${groupItems.size} items)\n\n")
-            append("Restoring replaces your current entries. Your local sign-in account stays safe.")
+            append("Restoring replaces the ledger entries on this device.")
         }
     }
 }

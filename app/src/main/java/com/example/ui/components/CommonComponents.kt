@@ -158,7 +158,7 @@ fun RollingCurrencyText(
                 fontSize = fontSize,
                 lineHeight = fontSize * 1.06f,
                 letterSpacing = (-1.6).sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             ),
             color = textColor,
             maxLines = 1,
@@ -191,7 +191,7 @@ fun RollingCurrencyText(
                                 fontSize = fontSize,
                                 lineHeight = fontSize * 1.06f,
                                 letterSpacing = (-1.2).sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.SemiBold
                             ),
                             color = textColor,
                             maxLines = 1
@@ -204,7 +204,7 @@ fun RollingCurrencyText(
                             fontSize = fontSize,
                             lineHeight = fontSize * 1.06f,
                             letterSpacing = (-1.2).sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         ),
                         color = textColor,
                         maxLines = 1,
@@ -628,7 +628,7 @@ fun UndoToastBanner(
                         Text(
                             text = "Undo",
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.SemiBold,
                                 textDecoration = TextDecoration.Underline
                             ),
                             color = Color(0xFF0B6E3F),
@@ -692,7 +692,7 @@ fun PaperPlaneOverlay(plane: PlaneEvent?) {
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = plane.text,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
                 modifier = Modifier
                     .alpha(alpha.coerceAtLeast(if (p in 0.2f..0.8f) 1f else 0f))

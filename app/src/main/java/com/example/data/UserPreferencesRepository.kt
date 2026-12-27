@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -19,6 +20,8 @@ class UserPreferencesRepository(private val context: Context) {
 
     private object Keys {
         val USERNAME = stringPreferencesKey("username")
+        val ACCOUNT = stringPreferencesKey("cloud_user_id")
+        val TOKEN = stringPreferencesKey("account_token")
         val SIGNED_IN_EMAIL = stringPreferencesKey("signed_in_email")
         val UPI_ID = stringPreferencesKey("upi_id")
         val HIDE_AMOUNTS = booleanPreferencesKey("hide_amounts")
@@ -30,6 +33,20 @@ class UserPreferencesRepository(private val context: Context) {
         val AVATAR_PHOTO_PATH = stringPreferencesKey("avatar_photo_path")
     }
 
+    private fun profileKey(prefs: Preferences, key: Preferences.Key<String>): Preferences.Key<String> {
+        val account = prefs[Keys.ACCOUNT] ?: return key
+        return stringPreferencesKey(account + "_" + key.name)
+    }
+
+    val accountFlow: Flow<String> = context.hisabDataStore.data.map {
+        if (it[Keys.TOKEN].isNullOrEmpty()) "" else it[Keys.ACCOUNT].orEmpty()
+    }
+
+    suspend fun tokenFor(account: String): String? {
+        val session = context.hisabDataStore.data.first()
+        return session[Keys.TOKEN]?.takeIf { session[Keys.ACCOUNT] == account && account.isNotEmpty() }
+    }
+
     val prefsFlow: Flow<UserPrefs> = context.hisabDataStore.data
         .catch { e ->
             if (e is IOException) emit(androidx.datastore.preferences.core.emptyPreferences())
@@ -39,11 +56,11 @@ class UserPreferencesRepository(private val context: Context) {
             val themeName = prefs[Keys.THEME_MODE] ?: AppThemeMode.DARK.name
             val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.DARK
             UserPrefs(
-                username = prefs[Keys.USERNAME] ?: "Anuj",
-                signedInEmail = prefs[Keys.SIGNED_IN_EMAIL] ?: "",
-                upiId = prefs[Keys.UPI_ID] ?: "",
-                avatarPreset = normalizeAvatarPreset(prefs[Keys.AVATAR_PRESET] ?: "male_01"),
-                avatarPhotoPath = prefs[Keys.AVATAR_PHOTO_PATH] ?: "",
+                username = prefs[profileKey(prefs, Keys.USERNAME)] ?: "Anuj",
+                signedInEmail = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[Keys.SIGNED_IN_EMAIL].orEmpty(),
+                upiId = prefs[profileKey(prefs, Keys.UPI_ID)] ?: "",
+                avatarPreset = normalizeAvatarPreset(prefs[profileKey(prefs, Keys.AVATAR_PRESET)] ?: "male_01"),
+                avatarPhotoPath = prefs[profileKey(prefs, Keys.AVATAR_PHOTO_PATH)] ?: "",
                 hideAmounts = prefs[Keys.HIDE_AMOUNTS] ?: false,
                 reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
                 monthStartDay = (prefs[Keys.MONTH_START_DAY] ?: 1).coerceIn(1, 28),
@@ -53,11 +70,11 @@ class UserPreferencesRepository(private val context: Context) {
         }
 
     suspend fun setUsername(name: String) {
-        context.hisabDataStore.edit { it[Keys.USERNAME] = name.trim().ifEmpty { "Anuj" } }
+        context.hisabDataStore.edit { it[profileKey(it, Keys.USERNAME)] = name.trim().ifEmpty { "Anuj" } }
     }
 
     suspend fun setUpiId(upiId: String) {
-        context.hisabDataStore.edit { it[Keys.UPI_ID] = upiId.trim() }
+        context.hisabDataStore.edit { it[profileKey(it, Keys.UPI_ID)] = upiId.trim() }
     }
 
     suspend fun setHideAmounts(hide: Boolean) {
@@ -82,29 +99,36 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setAvatar(preset: String, photoPath: String) {
         context.hisabDataStore.edit {
-            it[Keys.AVATAR_PRESET] = preset
-            it[Keys.AVATAR_PHOTO_PATH] = photoPath
+            it[profileKey(it, Keys.AVATAR_PRESET)] = preset
+            it[profileKey(it, Keys.AVATAR_PHOTO_PATH)] = photoPath
         }
     }
 
-    suspend fun setSignedInSession(email: String, displayName: String) {
+    suspend fun setSignedInSession(email: String, displayName: String, token: String, account: String) {
         context.hisabDataStore.edit {
+            it[Keys.ACCOUNT] = account
+            it[Keys.TOKEN] = token
             it[Keys.SIGNED_IN_EMAIL] = email.trim().lowercase()
-            if (displayName.isNotBlank()) it[Keys.USERNAME] = displayName.trim()
+            if (displayName.isNotBlank()) it[profileKey(it, Keys.USERNAME)] = displayName.trim()
         }
     }
 
-    suspend fun clearSignedInSession() {
+    suspend fun sessionToken(): String? = context.hisabDataStore.data.first()[Keys.TOKEN]
+
+    suspend fun clearSignedInSession(expectedToken: String? = null) {
         context.hisabDataStore.edit {
-            it[Keys.SIGNED_IN_EMAIL] = ""
+            if (expectedToken != null && it[Keys.TOKEN] != expectedToken) return@edit
+            it.remove(Keys.ACCOUNT)
+            it.remove(Keys.TOKEN)
+            it.remove(Keys.SIGNED_IN_EMAIL)
         }
     }
 
     suspend fun restorePrefsFromBackup(backupPrefs: BackupPrefs) {
         context.hisabDataStore.edit {
-            it[Keys.USERNAME] = backupPrefs.username.trim().ifEmpty { "Anuj" }
-            it[Keys.UPI_ID] = backupPrefs.upiId.trim()
-            it[Keys.AVATAR_PRESET] = normalizeAvatarPreset(backupPrefs.avatarPreset)
+            it[profileKey(it, Keys.USERNAME)] = backupPrefs.username.trim().ifEmpty { "Anuj" }
+            it[profileKey(it, Keys.UPI_ID)] = backupPrefs.upiId.trim()
+            it[profileKey(it, Keys.AVATAR_PRESET)] = normalizeAvatarPreset(backupPrefs.avatarPreset)
             it[Keys.HIDE_AMOUNTS] = backupPrefs.hideAmounts
             it[Keys.REDUCED_MOTION] = backupPrefs.reducedMotion
             it[Keys.MONTH_START_DAY] = backupPrefs.monthStartDay.coerceIn(1, 28)
@@ -115,10 +139,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun resetPrefs() {
         context.hisabDataStore.edit {
-            it[Keys.USERNAME] = "Anuj"
-            it[Keys.UPI_ID] = ""
-            it[Keys.AVATAR_PRESET] = "male_01"
-            it[Keys.AVATAR_PHOTO_PATH] = ""
+            it[profileKey(it, Keys.USERNAME)] = "Anuj"
+            it[profileKey(it, Keys.UPI_ID)] = ""
+            it[profileKey(it, Keys.AVATAR_PRESET)] = "male_01"
+            it[profileKey(it, Keys.AVATAR_PHOTO_PATH)] = ""
             it[Keys.HIDE_AMOUNTS] = false
             it[Keys.REDUCED_MOTION] = false
             it[Keys.MONTH_START_DAY] = 1

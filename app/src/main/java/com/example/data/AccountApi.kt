@@ -24,12 +24,23 @@ internal open class AccountClient(private val baseUrl: String) {
         token: String? = null,
         method: String = if (body == null) "GET" else "POST"
     ): JSONObject = withContext(Dispatchers.IO) {
-        val rawBase = baseUrl.trim().trimEnd('/')
+        val rawBase = baseUrl.trim().trim('"', '\'', ' ').trimEnd('/')
         if (rawBase.isEmpty() || rawBase == "unconfigured") {
             throw AccountError(0, "Cloud sync is not configured in this build.")
         }
-        val apiBase = if (rawBase.endsWith("/api/v1")) rawBase else "$rawBase/api/v1"
-        val builder = Request.Builder().url("$apiBase/$path")
+        val withScheme = if (rawBase.startsWith("http://", ignoreCase = true) ||
+            rawBase.startsWith("https://", ignoreCase = true)
+        ) {
+            rawBase
+        } else {
+            "https://$rawBase"
+        }
+        val apiBase = if (withScheme.endsWith("/api/v1")) withScheme else "$withScheme/api/v1"
+        val builder = try {
+            Request.Builder().url("$apiBase/$path")
+        } catch (_: IllegalArgumentException) {
+            throw AccountError(0, "Invalid server URL configured.")
+        }
         if (token != null) builder.header("Authorization", "Bearer $token")
         builder.method(method, body?.toString()?.toRequestBody("application/json".toMediaType()))
         client.newCall(builder.build()).execute().use { response ->

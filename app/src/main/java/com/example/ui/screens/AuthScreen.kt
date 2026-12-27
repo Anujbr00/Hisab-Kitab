@@ -468,8 +468,10 @@ fun AuthScreen(
                             serverStatus = try {
                                 val health = AccountApi.request("health")
                                 if (health.optString("status") == "ok") "Connected to HisabKitab" else "Server unavailable"
-                            } catch (_: IOException) {
-                                "Could not reach HisabKitab"
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                e.message?.takeIf { it.isNotBlank() } ?: "Could not reach HisabKitab"
                             } finally {
                                 checkingServer = false
                             }

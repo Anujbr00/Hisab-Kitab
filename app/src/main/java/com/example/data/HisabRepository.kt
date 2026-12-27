@@ -257,8 +257,12 @@ class HisabRepository(
             AuthResult.Error(e.message ?: "Sign-in failed.")
         } catch (_: IOException) {
             AuthResult.Error("Could not reach HisabKitab. Check your connection and try again.")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: JSONException) {
             AuthResult.Error("The account service returned incomplete details.")
+        } catch (e: Exception) {
+            AuthResult.Error(e.message ?: "Sign-in failed.")
         }
     }
 

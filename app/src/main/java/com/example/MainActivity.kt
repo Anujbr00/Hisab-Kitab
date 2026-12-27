@@ -1,12 +1,17 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
@@ -47,21 +52,29 @@ import com.example.data.GroupItemEntity
 import com.example.data.HisabDatabase
 import com.example.data.HisabRepository
 import com.example.data.MainTab
+import com.example.data.PaymentReminderHelper
+import com.example.data.ReminderSummary
 import com.example.data.UserPreferencesRepository
+import com.example.data.buildReminderSummary
 import com.example.ui.components.FloatingBottomNav
 import com.example.ui.components.PaperPlaneOverlay
 import com.example.ui.components.UndoToastBanner
+import com.example.ui.screens.AppLockScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BillsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PeopleScreen
+import com.example.ui.screens.PinSetupMode
+import com.example.ui.screens.PinSetupOverlay
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SpendingScreen
+import com.example.ui.screens.isBiometricAvailable
 import com.example.ui.sheets.AddEntrySheet
 import com.example.ui.sheets.AvatarPickerSheet
 import com.example.ui.sheets.CategoriesOverviewSheet
 import com.example.ui.sheets.CsvExportFilterSheet
+import com.example.ui.sheets.ReminderCardSheet
 import com.example.ui.sheets.EditNameDialog
 import com.example.ui.sheets.GroupAddTxSheet
 import com.example.ui.sheets.GroupDetailSheet
@@ -81,7 +94,7 @@ import com.example.ui.theme.HisabKitabTheme
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabViewModel
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -107,7 +120,10 @@ class MainActivity : ComponentActivity() {
                     }
                 })
                 val state by vm.uiState.collectAsStateWithLifecycle()
-                HisabKitabTheme(themeMode = state.prefs.themeMode) {
+                HisabKitabTheme(
+                    themeMode = state.prefs.themeMode,
+                    appLanguage = state.prefs.appLanguage
+                ) {
                     HisabKitabApp(vm = vm)
                 }
             }
@@ -168,6 +184,51 @@ fun HisabKitabApp(vm: HisabViewModel) {
     var showMonthStart by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var showExportCsv by remember { mutableStateOf(false) }
+    var pinSetupMode by remember { mutableStateOf<PinSetupMode?>(null) }
+    var activeReminderCard by remember { mutableStateOf<ReminderSummary?>(null) }
+    var pendingNotificationReminder by remember { mutableStateOf<ReminderSummary?>(null) }
+    var isUnlocked by remember { mutableStateOf(false) }
+    var lastBackgroundedAt by remember { mutableStateOf(0L) }
+
+    val activity = com.example.ui.theme.LocalHostActivity.current
+    val biometricSupported = remember(activity) { isBiometricAvailable(activity) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, state.prefs.appLockEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    lastBackgroundedAt = System.currentTimeMillis()
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (state.prefs.appLockEnabled && lastBackgroundedAt > 0L &&
+                        System.currentTimeMillis() - lastBackgroundedAt > 3_000L
+                    ) {
+                        isUnlocked = false
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingNotificationReminder
+        pendingNotificationReminder = null
+        if (granted && pending != null) {
+            val sent = PaymentReminderHelper.sendAppUserNotification(context, pending)
+            vm.showToast(
+                if (sent) "Reminder notification sent for ${pending.person.name}"
+                else "Unable to send notification"
+            )
+        } else if (!granted && pending != null) {
+            vm.showToast("Allow notifications to send reminders")
+        }
+    }
 
     val activePerson = state.people.find { it.id == activePersonId }
     val activeGroup = state.groups.find { it.id == activeGroupId }
@@ -301,6 +362,13 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 },
                 onToggleHideAmounts = vm::setHideAmounts,
                 onToggleReducedMotion = vm::setReducedMotion,
+                onSelectLanguage = vm::setAppLanguage,
+                onToggleAppLock = { enable ->
+                    pinSetupMode = if (enable) PinSetupMode.CREATE else PinSetupMode.DISABLE
+                },
+                onToggleBiometric = vm::setAppLockBiometric,
+                onChangePin = { pinSetupMode = PinSetupMode.CHANGE },
+                biometricAvailable = biometricSupported,
                 onReplayDigitRoll = {
                     showSettings = false
                     vm.replayDigitRoll()
@@ -386,6 +454,28 @@ fun HisabKitabApp(vm: HisabViewModel) {
                         addEntryMode = AddMode.THEY_OWE
                         addEntryPresetPersonId = person.id
                         showAddEntry = true
+                    },
+                    onRemind = {
+                        val summary = buildReminderSummary(
+                            senderName = state.prefs.username,
+                            senderUpiId = state.prefs.upiId,
+                            person = person,
+                            debts = state.debts
+                        )
+                        if (person.verified) {
+                            if (PaymentReminderHelper.hasNotificationPermission(context)) {
+                                val sent = PaymentReminderHelper.sendAppUserNotification(context, summary)
+                                vm.showToast(
+                                    if (sent) "Reminder notification sent for ${person.name}"
+                                    else "Unable to send notification"
+                                )
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                pendingNotificationReminder = summary
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        } else {
+                            activeReminderCard = summary
+                        }
                     }
                 )
             }
@@ -599,11 +689,51 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 }
             )
         }
+        activeReminderCard?.let { summary ->
+            ReminderCardSheet(
+                summary = summary,
+                onDismiss = { activeReminderCard = null },
+                onError = vm::showToast
+            )
+        }
         pendingImportBackup?.let { backup ->
             ImportBackupConfirmDialog(
                 summaryText = backup.summaryText(),
                 onDismiss = vm::cancelImportBackup,
                 onConfirm = vm::confirmImportBackup
+            )
+        }
+
+        // PIN setup / change / disable overlay
+        pinSetupMode?.let { mode ->
+            PinSetupOverlay(
+                mode = mode,
+                currentPinHash = state.prefs.appLockPinHash,
+                currentPinSalt = state.prefs.appLockPinSalt,
+                onDismiss = { pinSetupMode = null },
+                onCompleteCreateOrChange = { pin ->
+                    if (mode == PinSetupMode.CREATE) {
+                        vm.enableAppLock(pin, enableBiometric = biometricSupported)
+                        isUnlocked = true
+                    } else {
+                        vm.updateAppLockPin(pin)
+                    }
+                    pinSetupMode = null
+                },
+                onCompleteDisable = {
+                    vm.disableAppLock()
+                    pinSetupMode = null
+                }
+            )
+        }
+
+        // App lock screen overlay (sits above all screens when enabled & locked)
+        if (state.isReady && state.prefs.appLockEnabled && !isUnlocked && state.prefs.appLockPinHash.isNotBlank()) {
+            AppLockScreen(
+                pinHash = state.prefs.appLockPinHash,
+                pinSalt = state.prefs.appLockPinSalt,
+                biometricEnabled = state.prefs.appLockBiometric,
+                onUnlocked = { isUnlocked = true }
             )
         }
 

@@ -32,6 +32,11 @@ class UserPreferencesRepository(private val context: Context) {
         val AVATAR_PRESET = stringPreferencesKey("avatar_preset")
         val AVATAR_PHOTO_PATH = stringPreferencesKey("avatar_photo_path")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val APP_LOCK_BIOMETRIC = booleanPreferencesKey("app_lock_biometric")
+        val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
+        val APP_LOCK_PIN_SALT = stringPreferencesKey("app_lock_pin_salt")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
     }
 
     private fun profileKey(prefs: Preferences, key: Preferences.Key<String>): Preferences.Key<String> {
@@ -56,6 +61,8 @@ class UserPreferencesRepository(private val context: Context) {
         .map { prefs ->
             val themeName = prefs[Keys.THEME_MODE] ?: AppThemeMode.DARK.name
             val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.DARK
+            val langCode = prefs[Keys.APP_LANGUAGE] ?: AppLanguage.ENGLISH.code
+            val appLanguage = AppLanguage.entries.firstOrNull { it.code == langCode } ?: AppLanguage.ENGLISH
             UserPrefs(
                 username = prefs[profileKey(prefs, Keys.USERNAME)] ?: "Anuj",
                 signedInEmail = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[Keys.SIGNED_IN_EMAIL].orEmpty(),
@@ -67,7 +74,12 @@ class UserPreferencesRepository(private val context: Context) {
                 monthStartDay = (prefs[Keys.MONTH_START_DAY] ?: 1).coerceIn(1, 28),
                 themeMode = themeMode,
                 simplifyDebts = prefs[Keys.SIMPLIFY_DEBTS] ?: true,
-                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+                appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+                appLockBiometric = prefs[Keys.APP_LOCK_BIOMETRIC] ?: false,
+                appLockPinHash = prefs[Keys.APP_LOCK_PIN_HASH] ?: "",
+                appLockPinSalt = prefs[Keys.APP_LOCK_PIN_SALT] ?: "",
+                appLanguage = appLanguage
             )
         }
 
@@ -109,6 +121,47 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setOnboardingCompleted(completed: Boolean) {
         context.hisabDataStore.edit {
             it[Keys.ONBOARDING_COMPLETED] = completed
+        }
+    }
+
+    suspend fun enableAppLockWithPin(pin: String, enableBiometric: Boolean) {
+        val salt = AppLockSecurity.generateSalt()
+        val hash = AppLockSecurity.hashPin(pin, salt)
+        context.hisabDataStore.edit {
+            it[Keys.APP_LOCK_ENABLED] = true
+            it[Keys.APP_LOCK_BIOMETRIC] = enableBiometric
+            it[Keys.APP_LOCK_PIN_HASH] = hash
+            it[Keys.APP_LOCK_PIN_SALT] = salt
+        }
+    }
+
+    suspend fun updateAppLockPin(pin: String) {
+        val salt = AppLockSecurity.generateSalt()
+        val hash = AppLockSecurity.hashPin(pin, salt)
+        context.hisabDataStore.edit {
+            it[Keys.APP_LOCK_PIN_HASH] = hash
+            it[Keys.APP_LOCK_PIN_SALT] = salt
+        }
+    }
+
+    suspend fun setAppLockBiometric(enabled: Boolean) {
+        context.hisabDataStore.edit {
+            it[Keys.APP_LOCK_BIOMETRIC] = enabled
+        }
+    }
+
+    suspend fun disableAppLock() {
+        context.hisabDataStore.edit {
+            it[Keys.APP_LOCK_ENABLED] = false
+            it[Keys.APP_LOCK_BIOMETRIC] = false
+            it.remove(Keys.APP_LOCK_PIN_HASH)
+            it.remove(Keys.APP_LOCK_PIN_SALT)
+        }
+    }
+
+    suspend fun setAppLanguage(language: AppLanguage) {
+        context.hisabDataStore.edit {
+            it[Keys.APP_LANGUAGE] = language.code
         }
     }
 

@@ -206,6 +206,11 @@ data class GroupItemEntity(
         get() = splitWithCsv.split("||").filter { it.isNotBlank() }
 }
 
+enum class AppLanguage(val code: String, val nativeLabel: String) {
+    ENGLISH("en", "English"),
+    HINDI("hi", "हिंदी")
+}
+
 data class UserPrefs(
     val username: String = "Anuj",
     val signedInEmail: String = "",
@@ -217,7 +222,12 @@ data class UserPrefs(
     val monthStartDay: Int = 1,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val simplifyDebts: Boolean = true,
-    val onboardingCompleted: Boolean = true
+    val onboardingCompleted: Boolean = true,
+    val appLockEnabled: Boolean = false,
+    val appLockBiometric: Boolean = false,
+    val appLockPinHash: String = "",
+    val appLockPinSalt: String = "",
+    val appLanguage: AppLanguage = AppLanguage.ENGLISH
 )
 
 data class PersonStats(

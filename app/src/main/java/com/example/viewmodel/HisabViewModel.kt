@@ -775,4 +775,28 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             if (_planeEvent.value?.id == id) _planeEvent.value = null
         }
     }
+
+    // App Lock & Language
+    fun enableAppLock(pin: String, enableBiometric: Boolean) = viewModelScope.launch {
+        repo.prefs.enableAppLockWithPin(pin, enableBiometric)
+        showToast("App lock enabled")
+    }
+
+    fun updateAppLockPin(pin: String) = viewModelScope.launch {
+        repo.prefs.updateAppLockPin(pin)
+        showToast("PIN updated")
+    }
+
+    fun setAppLockBiometric(enabled: Boolean) = viewModelScope.launch {
+        repo.prefs.setAppLockBiometric(enabled)
+    }
+
+    fun disableAppLock() = viewModelScope.launch {
+        repo.prefs.disableAppLock()
+        showToast("App lock turned off")
+    }
+
+    fun setAppLanguage(language: com.example.data.AppLanguage) = viewModelScope.launch {
+        repo.prefs.setAppLanguage(language)
+    }
 }

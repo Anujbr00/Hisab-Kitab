@@ -53,9 +53,13 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -80,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.AppLanguage
 import com.example.data.AppThemeMode
 import com.example.ui.components.ProfileAvatar
 import com.example.ui.components.SettingSwitch
@@ -107,6 +112,11 @@ fun SettingsScreen(
     onOpenUpiId: () -> Unit,
     onToggleHideAmounts: (Boolean) -> Unit,
     onToggleReducedMotion: (Boolean) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
+    onToggleAppLock: (Boolean) -> Unit = {},
+    onToggleBiometric: (Boolean) -> Unit = {},
+    onChangePin: () -> Unit = {},
+    biometricAvailable: Boolean = false,
     onReplayDigitRoll: () -> Unit,
     onResetDemo: () -> Unit,
     onOpenAuth: () -> Unit,
@@ -430,7 +440,7 @@ fun SettingsScreen(
             item {
                 StaggeredEntrance(index = 2) {
                     Column {
-                SectionHeader("Preferences")
+                SectionHeader(stringResource(R.string.settings_section_preferences))
                 Spacer(modifier = Modifier.height(8.dp))
 
                 SettingsRow(
@@ -440,6 +450,45 @@ fun SettingsScreen(
                     testTag = "settings_month_start",
                     onClick = onSelectMonthStart
                 )
+                HorizontalDivider(color = colors.border, thickness = 1.dp)
+
+                // Language Segmented Control (English / हिंदी)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Translate,
+                            contentDescription = stringResource(R.string.settings_language),
+                            tint = colors.text,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_language),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = colors.text
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    SegmentedControl(
+                        options = AppLanguage.entries.map { it.nativeLabel },
+                        selectedIndex = prefs.appLanguage.ordinal,
+                        onSelect = { onSelectLanguage(AppLanguage.entries[it]) },
+                        optionTestTags = AppLanguage.entries.map { "lang_${it.code}" },
+                        trackColor = colors.card,
+                        trackBorder = BorderStroke(1.dp, colors.border),
+                        indicatorColor = colors.card3,
+                        horizontalTextPadding = 6.dp,
+                        modifier = Modifier.widthIn(max = 180.dp)
+                    )
+                }
                 HorizontalDivider(color = colors.border, thickness = 1.dp)
 
                 // Theme Segmented Control (Auto / Light / Dark)
@@ -456,12 +505,12 @@ fun SettingsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DarkMode,
-                            contentDescription = "Theme",
+                            contentDescription = stringResource(R.string.settings_theme),
                             tint = colors.text,
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
-                            text = "Theme",
+                            text = stringResource(R.string.settings_theme),
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                             color = colors.text
                         )
@@ -548,7 +597,7 @@ fun SettingsScreen(
             item {
                 StaggeredEntrance(index = 3) {
                     Column {
-                SectionHeader("Privacy")
+                SectionHeader(stringResource(R.string.settings_section_privacy))
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
@@ -565,18 +614,18 @@ fun SettingsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.VisibilityOff,
-                            contentDescription = "Hide balance",
+                            contentDescription = stringResource(R.string.settings_hide_balance),
                             tint = colors.text,
                             modifier = Modifier.size(22.dp)
                         )
                         Column {
                             Text(
-                                text = "Hide balance",
+                                text = stringResource(R.string.settings_hide_balance),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = colors.text
                             )
                             Text(
-                                text = "Masks amounts across Home, Bills, and Spending",
+                                text = stringResource(R.string.settings_hide_balance_desc),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textMuted
                             )
@@ -587,6 +636,99 @@ fun SettingsScreen(
                         checked = prefs.hideAmounts,
                         onCheckedChange = onToggleHideAmounts,
                         testTag = "switch_hide_balance"
+                    )
+                }
+
+                HorizontalDivider(color = colors.border, thickness = 1.dp)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = stringResource(R.string.settings_app_lock),
+                            tint = colors.text,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.settings_app_lock),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = colors.text
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_app_lock_desc),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    SettingSwitch(
+                        checked = prefs.appLockEnabled,
+                        onCheckedChange = onToggleAppLock,
+                        testTag = "switch_app_lock"
+                    )
+                }
+
+                if (prefs.appLockEnabled) {
+                    if (biometricAvailable) {
+                        HorizontalDivider(color = colors.border, thickness = 1.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Fingerprint,
+                                    contentDescription = stringResource(R.string.settings_biometric_unlock),
+                                    tint = colors.text,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.settings_biometric_unlock),
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                        color = colors.text
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_biometric_desc),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.textMuted
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            SettingSwitch(
+                                checked = prefs.appLockBiometric,
+                                onCheckedChange = onToggleBiometric,
+                                testTag = "switch_biometric_lock"
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = colors.border, thickness = 1.dp)
+                    SettingsRow(
+                        icon = Icons.Outlined.Password,
+                        title = stringResource(R.string.settings_change_pin),
+                        trailingValue = "",
+                        testTag = "settings_change_pin",
+                        onClick = onChangePin
                     )
                 }
                     }

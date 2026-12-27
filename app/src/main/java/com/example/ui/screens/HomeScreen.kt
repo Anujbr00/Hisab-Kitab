@@ -223,7 +223,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (owedIsLarger) "Owed to you" else "You owe",
+                    text = stringResource(if (owedIsLarger) R.string.home_owed_to_you else R.string.home_you_owe),
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                     color = colors.textMuted
                 )
@@ -284,9 +284,9 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = if (owedIsLarger) {
-                    "You owe ${formatInr(smallVal, hide)}"
+                    "${stringResource(R.string.home_you_owe)} ${formatInr(smallVal, hide)}"
                 } else {
-                    "Owed to you ${formatInr(smallVal, hide)}"
+                    "${stringResource(R.string.home_owed_to_you)} ${formatInr(smallVal, hide)}"
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 14.sp,
@@ -382,7 +382,7 @@ fun HomeScreen(
             ) {
                 Column {
                     Text(
-                        text = "Confirmed",
+                        text = stringResource(R.string.home_confirmed),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textMuted
                     )
@@ -399,7 +399,7 @@ fun HomeScreen(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "Pending",
+                        text = stringResource(R.string.home_pending),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textMuted,
                         textAlign = TextAlign.End
@@ -431,7 +431,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Recent entries",
+                            text = stringResource(R.string.home_recent_entries),
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.text
                         )
@@ -445,7 +445,7 @@ fun HomeScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Split bill →",
+                                text = stringResource(R.string.home_split_bill),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                                 color = colors.textMuted
                             )
@@ -455,7 +455,7 @@ fun HomeScreen(
                 val recent = state.people.take(4)
                 if (recent.isEmpty()) {
                     Text(
-                        text = "No entries yet. Tap + to record an expense or IOU.",
+                        text = stringResource(R.string.home_empty_entries),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textMuted,
                         modifier = Modifier.padding(vertical = 18.dp)

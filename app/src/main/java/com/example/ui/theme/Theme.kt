@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -9,11 +10,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.example.data.AppLanguage
 import com.example.data.AppThemeMode
+import java.util.Locale
 
 @Immutable
 data class HisabColors(
@@ -120,9 +125,12 @@ object HisabTheme {
         @Composable get() = LocalHisabColors.current
 }
 
+val LocalHostActivity = staticCompositionLocalOf<androidx.fragment.app.FragmentActivity?> { null }
+
 @Composable
 fun HisabKitabTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
+    appLanguage: AppLanguage = AppLanguage.ENGLISH,
     content: @Composable () -> Unit
 ) {
     val useDark = when (themeMode) {
@@ -133,17 +141,38 @@ fun HisabKitabTheme(
     val customColors = if (useDark) DarkHisabColors else LightHisabColors
     val materialScheme = if (useDark) DarkMaterialScheme else LightMaterialScheme
 
+    val baseContext = LocalContext.current
+    val hostActivity = remember(baseContext) {
+        var ctx: android.content.Context? = baseContext
+        while (ctx is android.content.ContextWrapper) {
+            if (ctx is androidx.fragment.app.FragmentActivity) break
+            ctx = ctx.baseContext
+        }
+        ctx as? androidx.fragment.app.FragmentActivity
+    }
+    val localizedContext = remember(baseContext, appLanguage) {
+        val locale = Locale.Builder().setLanguage(appLanguage.code).build()
+        val config = Configuration(baseContext.resources.configuration)
+        config.setLocale(locale)
+        config.setLayoutDirection(locale)
+        baseContext.createConfigurationContext(config)
+    }
+
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val window = (hostActivity ?: (view.context as? Activity))?.window ?: return@SideEffect
             val insetsController = WindowCompat.getInsetsController(window, view)
             insetsController.isAppearanceLightStatusBars = !useDark
             insetsController.isAppearanceLightNavigationBars = !useDark
         }
     }
 
-    CompositionLocalProvider(LocalHisabColors provides customColors) {
+    CompositionLocalProvider(
+        LocalHisabColors provides customColors,
+        LocalHostActivity provides hostActivity,
+        LocalContext provides localizedContext
+    ) {
         MaterialTheme(
             colorScheme = materialScheme,
             typography = Typography,

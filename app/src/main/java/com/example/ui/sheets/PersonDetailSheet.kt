@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -68,7 +70,8 @@ fun PersonDetailSheet(
     onVerifyDebt: (String) -> Unit,
     onDeleteDebt: (String) -> Unit,
     onRecordReturn: () -> Unit,
-    onAddEntry: () -> Unit
+    onAddEntry: () -> Unit,
+    onRemind: () -> Unit = {}
 ) {
     BackHandler(onBack = onClose)
     val colors = HisabTheme.colors
@@ -76,6 +79,10 @@ fun PersonDetailSheet(
         .filter { it.personId == person.id }
         .sortedBy { it.date + it.id }
     val stats = computePersonStats(person.id, debts)
+    val hasUnconfirmed = personDebts.any {
+        it.verifiedStatus == "pending" && (it.dir == "they_owe" || it.dir == "i_returned")
+    }
+    val canRemind = stats.confirmed > 0L || hasUnconfirmed
 
     Column(
         modifier = Modifier
@@ -190,6 +197,48 @@ fun PersonDetailSheet(
                                     text = "+${formatInr(abs(stats.pending), hideAmounts)}",
                                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                                     color = colors.textPending
+                                )
+                            }
+                        }
+                    }
+                    if (canRemind) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = colors.border, thickness = 1.dp)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (person.verified) colors.blueSoft else colors.card2,
+                            border = BorderStroke(
+                                1.dp,
+                                if (person.verified) colors.blue.copy(alpha = 0.35f) else colors.borderStrong
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .testTag("pd_remind_button")
+                                .pressClickable(pressedScale = 0.97f, onClick = onRemind)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Icon(
+                                    imageVector = if (person.verified) Icons.Outlined.NotificationsActive else Icons.Outlined.Share,
+                                    contentDescription = null,
+                                    tint = if (person.verified) colors.blue else colors.text,
+                                    modifier = Modifier.padding(end = 2.dp)
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (person.verified) R.string.reminder_btn_notify
+                                        else R.string.reminder_btn_share_card
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (person.verified) colors.blue else colors.text
                                 )
                             }
                         }

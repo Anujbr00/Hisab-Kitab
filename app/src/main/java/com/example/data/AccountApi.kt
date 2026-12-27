@@ -25,7 +25,7 @@ internal open class AccountClient(private val baseUrl: String) {
         method: String = if (body == null) "GET" else "POST"
     ): JSONObject = withContext(Dispatchers.IO) {
         val cleanBase = baseUrl.trim().trimEnd('/')
-        if (cleanBase.isEmpty()) {
+        if (cleanBase.isEmpty() || cleanBase == "unconfigured") {
             throw AccountError(0, "Cloud sync is not configured in this build.")
         }
         val builder = Request.Builder().url("$cleanBase/$path")

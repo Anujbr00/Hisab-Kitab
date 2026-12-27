@@ -155,7 +155,11 @@ fun HisabKitabTheme(
         val config = Configuration(baseContext.resources.configuration)
         config.setLocale(locale)
         config.setLayoutDirection(locale)
-        baseContext.createConfigurationContext(config)
+        val resContext = baseContext.createConfigurationContext(config)
+        object : android.content.ContextWrapper(baseContext) {
+            override fun getResources(): android.content.res.Resources = resContext.resources
+            override fun getAssets(): android.content.res.AssetManager = resContext.assets
+        }
     }
 
     val view = LocalView.current

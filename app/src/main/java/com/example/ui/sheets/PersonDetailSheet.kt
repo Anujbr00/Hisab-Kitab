@@ -1,0 +1,336 @@
+package com.example.ui.sheets
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.DebtEntity
+import com.example.data.PersonEntity
+import com.example.data.computePersonStats
+import com.example.data.formatInr
+import com.example.ui.components.HisabCard
+import com.example.ui.components.PersonAvatar
+import com.example.ui.components.VerifiedTick
+import com.example.ui.components.pressClickable
+import com.example.ui.theme.HisabTheme
+import kotlin.math.abs
+
+@Composable
+fun PersonDetailSheet(
+    person: PersonEntity,
+    debts: List<DebtEntity>,
+    hideAmounts: Boolean,
+    onClose: () -> Unit,
+    onAvatarClick: () -> Unit,
+    onDeletePerson: () -> Unit,
+    onVerifyDebt: (String) -> Unit,
+    onDeleteDebt: (String) -> Unit,
+    onRecordReturn: () -> Unit,
+    onAddEntry: () -> Unit
+) {
+    BackHandler(onBack = onClose)
+    val colors = HisabTheme.colors
+    val personDebts = debts
+        .filter { it.personId == person.id }
+        .sortedBy { it.date + it.id }
+    val stats = computePersonStats(person.id, debts)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.elevated)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.card)
+                    .border(1.dp, colors.border, CircleShape)
+                    .testTag("pd_close")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.action_back),
+                    tint = colors.text
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .testTag("pd_avatar_button")
+                    .pressClickable(pressedScale = 0.96f, onClick = onAvatarClick)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                PersonAvatar(
+                    person = person,
+                    size = 42.dp,
+                    showVerifiedBadge = person.verified,
+                    showEditBadge = !person.verified
+                )
+                Spacer(modifier = Modifier.padding(horizontal = 5.dp))
+                Column(horizontalAlignment = Alignment.Start) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = person.name,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.text
+                        )
+                        if (person.verified) VerifiedTick()
+                    }
+                    Text(
+                        text = if (person.verified) "Verified · app profile" else "Tap avatar to edit",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onDeletePerson,
+                modifier = Modifier.testTag("pd_delete_person")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DeleteOutline,
+                    contentDescription = stringResource(R.string.action_delete),
+                    tint = colors.red
+                )
+            }
+        }
+        HorizontalDivider(color = colors.border, thickness = 1.dp)
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                HisabCard(padding = 16.dp, cornerRadius = 20.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Confirmed balance", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (stats.confirmed >= 0) formatInr(stats.confirmed, hideAmounts)
+                                else "You owe ${formatInr(abs(stats.confirmed), hideAmounts)}",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = 25.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = if (stats.confirmed < 0) colors.red else colors.text
+                            )
+                        }
+                        if (stats.pending != 0L) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("Pending", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                                Text(
+                                    text = "+${formatInr(abs(stats.pending), hideAmounts)}",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                    color = colors.textPending
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+
+            if (personDebts.isEmpty()) {
+                item {
+                    Text(
+                        text = "No entries with ${person.name} yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted,
+                        modifier = Modifier.padding(vertical = 24.dp)
+                    )
+                }
+            } else {
+                items(personDebts, key = { it.id }) { debt ->
+                    val isGave = debt.dir == "they_owe" || debt.dir == "i_returned"
+                    val isPending = debt.verifiedStatus == "pending"
+
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = if (isGave) Alignment.CenterEnd else Alignment.CenterStart
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(
+                                topStart = 16.dp,
+                                topEnd = 16.dp,
+                                bottomStart = if (isGave) 16.dp else 4.dp,
+                                bottomEnd = if (isGave) 4.dp else 16.dp
+                            ),
+                            color = if (isGave) colors.card else colors.card2,
+                            border = BorderStroke(
+                                width = if (isPending) 1.5.dp else 1.dp,
+                                color = if (isPending) colors.textPending else colors.border
+                            ),
+                            modifier = Modifier.widthIn(max = 290.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(13.dp)) {
+                                Text(
+                                    text = formatInr(debt.amount, hideAmounts),
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = if (isPending) colors.textPending else colors.text
+                                )
+                                Text(
+                                    text = debt.note.ifBlank { if (isGave) "You gave" else "You got" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.text
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "${debt.date} · ${debt.method} · ${if (isPending) "Pending verification" else "Confirmed"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted
+                                )
+                                if (isPending) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = colors.primaryButtonBg,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .testTag("verify_debt_${debt.id}")
+                                                .clickable { onVerifyDebt(debt.id) }
+                                        ) {
+                                            Text(
+                                                text = "Verify ✓",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.primaryButtonFg,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = colors.redSoft,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .testTag("remove_debt_${debt.id}")
+                                                .clickable { onDeleteDebt(debt.id) }
+                                        ) {
+                                            Text(
+                                                text = "Remove",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.red,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sticky Footer
+        Surface(color = colors.card, border = BorderStroke(1.dp, colors.border)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onRecordReturn,
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.card2,
+                        contentColor = colors.text
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("pd_record_return")
+                ) {
+                    Text("Record return", style = MaterialTheme.typography.labelLarge)
+                }
+                Button(
+                    onClick = onAddEntry,
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primaryButtonBg,
+                        contentColor = colors.primaryButtonFg
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("pd_add_entry")
+                ) {
+                    Text("Add entry", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}

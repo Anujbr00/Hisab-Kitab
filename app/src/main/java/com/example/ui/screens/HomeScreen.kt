@@ -1,0 +1,495 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.computePersonStats
+import com.example.data.daysInMonth
+import com.example.data.formatInr
+import com.example.data.monthPrefix
+import com.example.ui.components.HisabCard
+import com.example.ui.components.PersonAvatar
+import com.example.ui.components.ProfileAvatar
+import com.example.ui.components.RollingCurrencyText
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.VerifiedTick
+import com.example.ui.components.pressClickable
+import com.example.ui.components.rememberDrawProgress
+import com.example.ui.theme.HisabTheme
+import com.example.viewmodel.HisabUiState
+import kotlin.math.abs
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun HomeScreen(
+    state: HisabUiState,
+    onTogglePrivacy: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onOpenGroups: () -> Unit,
+    onOpenPerson: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = HisabTheme.colors
+    val hide = state.prefs.hideAmounts
+
+    var owedToYou = 0L
+    var youOwe = 0L
+    var pendToYou = 0L
+    var pendYouOwe = 0L
+    state.people.forEach { p ->
+        val s = computePersonStats(p.id, state.debts)
+        if (s.confirmed > 0) owedToYou += s.confirmed
+        if (s.confirmed < 0) youOwe += abs(s.confirmed)
+        if (s.pending > 0) pendToYou += s.pending
+        if (s.pending < 0) pendYouOwe += abs(s.pending)
+    }
+
+    val owedIsLarger = owedToYou >= youOwe
+    val bigVal = if (owedIsLarger) owedToYou else youOwe
+    val smallVal = if (owedIsLarger) youOwe else owedToYou
+    val pendingBeside = if (owedIsLarger) pendToYou else pendYouOwe
+    val lastDay = daysInMonth(state.viewYear, state.viewMonth)
+    val mPrefix = monthPrefix(state.viewYear, state.viewMonth)
+
+    val debtDays = state.debts
+        .filter { it.date.startsWith(mPrefix) }
+        .mapNotNull { it.date.split("-").getOrNull(2)?.toIntOrNull() }
+        .toSet()
+    val expenseDays = state.expenses
+        .filter { it.date.startsWith(mPrefix) }
+        .mapNotNull { it.date.split("-").getOrNull(2)?.toIntOrNull() }
+        .toSet()
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bg),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 112.dp)
+    ) {
+        // Locked Top Bar
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ProfileAvatar(
+                        name = state.prefs.username.ifBlank { "Anuj" },
+                        avatarPreset = state.prefs.avatarPreset,
+                        avatarPhotoPath = state.prefs.avatarPhotoPath,
+                        size = 32.dp
+                    )
+                    Text(
+                        text = state.prefs.username.ifBlank { "Anuj" },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.text
+                    )
+                    IconButton(
+                        onClick = onTogglePrivacy,
+                        modifier = Modifier.testTag("btn_toggle_privacy")
+                    ) {
+                        Icon(
+                            imageVector = if (hide) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = stringResource(R.string.action_toggle_privacy),
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.card)
+                        .border(1.dp, colors.border, CircleShape)
+                        .testTag("btn_open_settings")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = stringResource(R.string.action_settings),
+                        tint = colors.text,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        // Hero Section
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (owedIsLarger) "Owed to you" else "You owe",
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = colors.textMuted
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onPrevMonth,
+                        modifier = Modifier.testTag("home_prev_month")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.action_prev_month),
+                            tint = colors.textMuted
+                        )
+                    }
+                    IconButton(
+                        onClick = onNextMonth,
+                        modifier = Modifier.testTag("home_next_month")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.action_next_month),
+                            tint = colors.textMuted
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                RollingCurrencyText(
+                    amount = bigVal,
+                    hideAmounts = hide,
+                    reducedMotion = state.prefs.reducedMotion,
+                    isDebtRed = !owedIsLarger,
+                    rollTrigger = state.rollTrigger,
+                    fontSize = 48.sp,
+                    modifier = Modifier
+                        .alignByBaseline()
+                        .testTag("home_hero_amount")
+                )
+                if (pendingBeside > 0 && !hide) {
+                    Text(
+                        text = "+${formatInr(pendingBeside)}",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.textPending,
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline()
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = if (owedIsLarger) {
+                    "You owe ${formatInr(smallVal, hide)}"
+                } else {
+                    "Owed to you ${formatInr(smallVal, hide)}"
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = colors.textMuted
+            )
+        }
+
+        // Dashed Timeline with animated stems
+        item {
+            Spacer(modifier = Modifier.height(26.dp))
+            val dashColor = colors.textMuted.copy(alpha = 0.28f)
+            val dotGreen = colors.green
+            val dotRed = colors.red
+            val dotWhite = colors.text.copy(alpha = 0.55f)
+            val timelineProgress = rememberDrawProgress(
+                triggerKey = "${state.viewYear}-${state.viewMonth}-${debtDays.size}-${expenseDays.size}",
+                durationMs = 700,
+                delayMs = 120L
+            )
+            StaggeredEntrance(index = 1, triggerKey = "${state.viewYear}-${state.viewMonth}") {
+                Column {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(78.dp)
+                    ) {
+                        val baselineY = size.height - 4f
+                        drawLine(
+                            color = dashColor,
+                            start = Offset(0f, baselineY),
+                            end = Offset(size.width * timelineProgress, baselineY),
+                            strokeWidth = 3f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
+                        )
+
+                        val allDays = (debtDays + expenseDays).sorted()
+                        allDays.forEachIndexed { i, day ->
+                            val frac = ((day - 1).toFloat() / (lastDay - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
+                            val x = frac * size.width
+                            val hasDebt = day in debtDays
+                            val stemH = if (hasDebt) 34f else 18f
+                            val localGrow = ((timelineProgress - i * 0.08f) / 0.45f).coerceIn(0f, 1f)
+                            val animatedStem = stemH * localGrow
+                            val col = when {
+                                hasDebt && !owedIsLarger -> dotRed
+                                hasDebt -> dotGreen
+                                else -> dotWhite
+                            }
+                            if (localGrow > 0f) {
+                                drawLine(
+                                    color = col.copy(alpha = 0.45f * localGrow),
+                                    start = Offset(x, baselineY),
+                                    end = Offset(x, baselineY - animatedStem),
+                                    strokeWidth = 3f
+                                )
+                                drawCircle(
+                                    color = col,
+                                    radius = (if (hasDebt) 6f else 4f) * localGrow,
+                                    center = Offset(x, baselineY - animatedStem)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        listOf("1", "8", "15", "22", lastDay.toString()).forEach { day ->
+                            Text(
+                                text = day,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(22.dp))
+        }
+
+        // Confirmed / Pending Summary Row
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column {
+                    Text(
+                        text = "Confirmed",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = formatInr(if (owedIsLarger) owedToYou else youOwe, hide),
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.text
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "Pending",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted,
+                        textAlign = TextAlign.End
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = formatInr(pendToYou + pendYouOwe, hide),
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.textPending,
+                        textAlign = TextAlign.End
+                    )
+                }
+            }
+        }
+
+        // Recent Entries Card
+        item {
+            StaggeredEntrance(index = 2) {
+                HisabCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Recent entries",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.text
+                        )
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .testTag("home_split_bill_link")
+                                .pressClickable(pressedScale = 0.94f, onClick = onOpenGroups)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Split bill →",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+
+                val recent = state.people.take(4)
+                if (recent.isEmpty()) {
+                    Text(
+                        text = "No entries yet. Tap + to record an expense or IOU.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted,
+                        modifier = Modifier.padding(vertical = 18.dp)
+                    )
+                } else {
+                    recent.forEachIndexed { idx, p ->
+                        val stats = computePersonStats(p.id, state.debts)
+                        val mainText = when {
+                            stats.confirmed > 0 -> formatInr(stats.confirmed, hide)
+                            stats.confirmed < 0 -> "You owe ${formatInr(abs(stats.confirmed), hide)}"
+                            else -> "Settled"
+                        }
+                        val mainColor = if (stats.confirmed < 0) colors.red else colors.text
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .testTag("home_person_${p.id}")
+                                .clickable { onOpenPerson(p.id) }
+                                .padding(vertical = 12.dp, horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                PersonAvatar(
+                                    person = p,
+                                    size = 40.dp,
+                                    showVerifiedBadge = p.verified
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = p.name,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.text
+                                        )
+                                        if (p.verified) VerifiedTick()
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (p.verified) "Verified app user" else "Private note",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.textMuted
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = mainText,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = if (stats.confirmed < 0) FontWeight.SemiBold else FontWeight.Bold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = mainColor
+                                )
+                                if (stats.pending != 0L && !hide) {
+                                    Text(
+                                        text = "${if (stats.pending > 0) "+" else "−"}${formatInr(abs(stats.pending))}",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = colors.textPending
+                                    )
+                                }
+                            }
+                        }
+                        if (idx < recent.lastIndex) {
+                            HorizontalDivider(color = colors.border, thickness = 1.dp)
+                        }
+                    }
+                }
+            }
+            }
+        }
+    }
+}

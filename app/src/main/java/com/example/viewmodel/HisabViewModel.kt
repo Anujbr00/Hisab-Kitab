@@ -1,0 +1,712 @@
+package com.example.viewmodel
+
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.AuthResult
+import com.example.data.BackupManager
+import com.example.data.BackupParseResult
+import com.example.data.BillsTab
+import com.example.data.HisabBackup
+import com.example.data.DebtEntity
+import com.example.data.ExpenseEntity
+import com.example.data.GroupDetailTab
+import com.example.data.GroupEntity
+import com.example.data.GroupItemEntity
+import com.example.data.HisabRepository
+import com.example.data.LoanEntity
+import com.example.data.MainTab
+import com.example.data.PeopleFilter
+import com.example.data.PersonEntity
+import com.example.data.SubscriptionEntity
+import com.example.data.UserPrefs
+import com.example.data.AppThemeMode
+import com.example.data.AvatarStorage
+import com.example.data.addMonthsIso
+import com.example.data.buildExportCsv
+import com.example.data.computeEmiSchedule
+import com.example.data.newUid
+import com.example.data.profilePresetForName
+import com.example.data.todayIso
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Calendar
+
+data class ToastMessage(
+    val id: Long = System.currentTimeMillis(),
+    val text: String,
+    val undoAction: (suspend () -> Unit)? = null
+)
+
+data class PlaneEvent(
+    val id: Long = System.currentTimeMillis(),
+    val text: String
+)
+
+data class HisabUiState(
+    val people: List<PersonEntity> = emptyList(),
+    val debts: List<DebtEntity> = emptyList(),
+    val expenses: List<ExpenseEntity> = emptyList(),
+    val subscriptions: List<SubscriptionEntity> = emptyList(),
+    val loans: List<LoanEntity> = emptyList(),
+    val groups: List<GroupEntity> = emptyList(),
+    val groupItems: List<GroupItemEntity> = emptyList(),
+    val prefs: UserPrefs = UserPrefs(),
+    val activeTab: MainTab = MainTab.HOME,
+    val billsTab: BillsTab = BillsTab.SUBS,
+    val peopleFilter: PeopleFilter = PeopleFilter.ALL,
+    val groupDetailTab: GroupDetailTab = GroupDetailTab.EXPENSES,
+    val viewYear: Int = Calendar.getInstance().get(Calendar.YEAR),
+    val viewMonth: Int = Calendar.getInstance().get(Calendar.MONTH),
+    val rollTrigger: Int = 0,
+    val isReady: Boolean = false
+)
+
+private data class DataBundle(
+    val people: List<PersonEntity>,
+    val debts: List<DebtEntity>,
+    val expenses: List<ExpenseEntity>,
+    val subscriptions: List<SubscriptionEntity>,
+    val loans: List<LoanEntity>,
+    val groups: List<GroupEntity>,
+    val groupItems: List<GroupItemEntity>,
+    val prefs: UserPrefs
+)
+
+private data class NavBundle(
+    val activeTab: MainTab,
+    val billsTab: BillsTab,
+    val peopleFilter: PeopleFilter,
+    val groupDetailTab: GroupDetailTab,
+    val viewYear: Int,
+    val viewMonth: Int,
+    val rollTrigger: Int
+)
+
+class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
+
+    private val now = Calendar.getInstance()
+    private val _activeTab = MutableStateFlow(MainTab.HOME)
+    private val _billsTab = MutableStateFlow(BillsTab.SUBS)
+    private val _peopleFilter = MutableStateFlow(PeopleFilter.ALL)
+    private val _groupDetailTab = MutableStateFlow(GroupDetailTab.EXPENSES)
+    private val _viewYear = MutableStateFlow(now.get(Calendar.YEAR))
+    private val _viewMonth = MutableStateFlow(now.get(Calendar.MONTH))
+    private val _rollTrigger = MutableStateFlow(0)
+
+    private val _toast = MutableStateFlow<ToastMessage?>(null)
+    val toast: StateFlow<ToastMessage?> = _toast.asStateFlow()
+
+    private val _planeEvent = MutableStateFlow<PlaneEvent?>(null)
+    val planeEvent: StateFlow<PlaneEvent?> = _planeEvent.asStateFlow()
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _authLoading = MutableStateFlow(false)
+    val authLoading: StateFlow<Boolean> = _authLoading.asStateFlow()
+
+    private val _pendingImportBackup = MutableStateFlow<HisabBackup?>(null)
+    val pendingImportBackup: StateFlow<HisabBackup?> = _pendingImportBackup.asStateFlow()
+
+    private val dataFlow1 = combine(repo.people, repo.debts, repo.expenses, repo.subscriptions) { p, d, e, s ->
+        listOf(p, d, e, s)
+    }
+    private val dataFlow2 = combine(repo.loans, repo.groups, repo.groupItems, repo.userPrefs) { l, g, gi, pr ->
+        listOf(l, g, gi, pr)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private val dataBundle = combine(dataFlow1, dataFlow2) { a, b ->
+        DataBundle(
+            people = a[0] as List<PersonEntity>,
+            debts = a[1] as List<DebtEntity>,
+            expenses = a[2] as List<ExpenseEntity>,
+            subscriptions = a[3] as List<SubscriptionEntity>,
+            loans = b[0] as List<LoanEntity>,
+            groups = b[1] as List<GroupEntity>,
+            groupItems = b[2] as List<GroupItemEntity>,
+            prefs = b[3] as UserPrefs
+        )
+    }
+
+    private val navBundle = combine(
+        combine(_activeTab, _billsTab, _peopleFilter, _groupDetailTab) { t, bt, pf, gdt ->
+            arrayOf(t, bt, pf, gdt)
+        },
+        combine(_viewYear, _viewMonth, _rollTrigger) { y, m, rt -> Triple(y, m, rt) }
+    ) { arr, ymr ->
+        NavBundle(
+            activeTab = arr[0] as MainTab,
+            billsTab = arr[1] as BillsTab,
+            peopleFilter = arr[2] as PeopleFilter,
+            groupDetailTab = arr[3] as GroupDetailTab,
+            viewYear = ymr.first,
+            viewMonth = ymr.second,
+            rollTrigger = ymr.third
+        )
+    }
+
+    val uiState: StateFlow<HisabUiState> = combine(dataBundle, navBundle) { data, nav ->
+        HisabUiState(
+            people = data.people,
+            debts = data.debts,
+            expenses = data.expenses,
+            subscriptions = data.subscriptions,
+            loans = data.loans,
+            groups = data.groups,
+            groupItems = data.groupItems,
+            prefs = data.prefs,
+            activeTab = nav.activeTab,
+            billsTab = nav.billsTab,
+            peopleFilter = nav.peopleFilter,
+            groupDetailTab = nav.groupDetailTab,
+            viewYear = nav.viewYear,
+            viewMonth = nav.viewMonth,
+            rollTrigger = nav.rollTrigger,
+            isReady = true
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = HisabUiState()
+    )
+
+    init {
+        viewModelScope.launch {
+            repo.seedIfEmpty()
+        }
+    }
+
+    fun selectTab(tab: MainTab) {
+        _activeTab.value = tab
+    }
+
+    fun selectBillsTab(tab: BillsTab) {
+        _billsTab.value = tab
+    }
+
+    fun selectPeopleFilter(filter: PeopleFilter) {
+        _peopleFilter.value = filter
+    }
+
+    fun selectGroupDetailTab(tab: GroupDetailTab) {
+        _groupDetailTab.value = tab
+    }
+
+    fun shiftMonth(delta: Int) {
+        val cal = Calendar.getInstance()
+        cal.clear()
+        cal.set(_viewYear.value, _viewMonth.value, 1)
+        cal.add(Calendar.MONTH, delta)
+        _viewYear.value = cal.get(Calendar.YEAR)
+        _viewMonth.value = cal.get(Calendar.MONTH)
+    }
+
+    fun replayDigitRoll() {
+        _activeTab.value = MainTab.HOME
+        _rollTrigger.update { it + 1 }
+    }
+
+    // Preferences
+    fun toggleHideAmounts() = viewModelScope.launch {
+        repo.prefs.setHideAmounts(!uiState.value.prefs.hideAmounts)
+    }
+
+    fun setHideAmounts(hide: Boolean) = viewModelScope.launch {
+        repo.prefs.setHideAmounts(hide)
+    }
+
+    fun setReducedMotion(reduced: Boolean) = viewModelScope.launch {
+        repo.prefs.setReducedMotion(reduced)
+    }
+
+    fun setUsername(name: String) = viewModelScope.launch {
+        repo.prefs.setUsername(name)
+        val signedInEmail = uiState.value.prefs.signedInEmail
+        if (signedInEmail.isNotBlank()) {
+            repo.updateSignedInAccountName(signedInEmail, name)
+        }
+        showToast("Name updated")
+    }
+
+    // Email & Password Authentication
+    fun clearAuthError() {
+        _authError.value = null
+    }
+
+    fun signInWithEmail(email: String, password: String, onSuccess: () -> Unit) {
+        if (_authLoading.value) return
+        _authError.value = null
+        _authLoading.value = true
+        viewModelScope.launch {
+            try {
+                when (val result = repo.signIn(email, password)) {
+                    is AuthResult.Success -> {
+                        showToast("Signed in as ${result.displayName}")
+                        onSuccess()
+                    }
+                    is AuthResult.Error -> _authError.value = result.message
+                }
+            } finally {
+                _authLoading.value = false
+            }
+        }
+    }
+
+    fun createAccountWithEmail(
+        name: String,
+        email: String,
+        password: String,
+        confirmPassword: String,
+        onSuccess: () -> Unit
+    ) {
+        if (_authLoading.value) return
+        if (password != confirmPassword) {
+            _authError.value = "Passwords do not match."
+            return
+        }
+        _authError.value = null
+        _authLoading.value = true
+        viewModelScope.launch {
+            try {
+                when (val result = repo.registerAccount(name, email, password)) {
+                    is AuthResult.Success -> {
+                        showToast("Account created for ${result.displayName}")
+                        onSuccess()
+                    }
+                    is AuthResult.Error -> _authError.value = result.message
+                }
+            } finally {
+                _authLoading.value = false
+            }
+        }
+    }
+
+    fun signOut() = viewModelScope.launch {
+        repo.signOut()
+        showToast("Signed out")
+    }
+
+    fun setUpiId(upiId: String) = viewModelScope.launch {
+        repo.prefs.setUpiId(upiId)
+        showToast(if (upiId.isBlank()) "UPI ID removed" else "UPI ID saved")
+    }
+
+    fun setMonthStartDay(day: Int) = viewModelScope.launch {
+        repo.prefs.setMonthStartDay(day)
+        showToast("Month starts on day $day")
+    }
+
+    fun setThemeMode(mode: AppThemeMode) = viewModelScope.launch {
+        repo.prefs.setThemeMode(mode)
+    }
+
+    fun toggleSimplifyDebts() = viewModelScope.launch {
+        repo.prefs.setSimplifyDebts(!uiState.value.prefs.simplifyDebts)
+    }
+
+    fun setUserAvatar(avatarPreset: String, avatarPhotoPath: String) = viewModelScope.launch {
+        val prevPath = uiState.value.prefs.avatarPhotoPath
+        if (prevPath.isNotBlank() && prevPath != avatarPhotoPath) {
+            AvatarStorage.deleteFileQuietly(prevPath)
+        }
+        repo.prefs.setAvatar(avatarPreset, avatarPhotoPath)
+        showToast("Profile avatar updated")
+    }
+
+    // Expenses & Debts
+    fun saveExpense(amount: Double, date: String, categoryId: String, note: String, method: String) =
+        viewModelScope.launch {
+            val exp = ExpenseEntity(
+                id = newUid("e"),
+                amount = amount,
+                date = date.ifBlank { todayIso() },
+                categoryId = categoryId,
+                note = note.trim(),
+                method = method
+            )
+            repo.addExpense(exp)
+            showToast("Saved ₹${amount.toLong().takeIf { amount % 1.0 == 0.0 } ?: amount}") {
+                repo.deleteExpense(exp.id)
+            }
+        }
+
+    fun deleteExpense(id: String) = viewModelScope.launch {
+        val old = uiState.value.expenses.find { it.id == id } ?: return@launch
+        repo.deleteExpense(id)
+        showToast("Expense deleted") { repo.addExpense(old) }
+    }
+
+    fun saveDebt(
+        personId: String,
+        dir: String,
+        amount: Double,
+        date: String,
+        note: String,
+        method: String
+    ) = viewModelScope.launch {
+        val person = uiState.value.people.find { it.id == personId } ?: return@launch
+        val status = if (person.verified) "pending" else "confirmed"
+        val debt = DebtEntity(
+            id = newUid("d"),
+            personId = personId,
+            dir = dir,
+            amount = amount,
+            date = date.ifBlank { todayIso() },
+            note = note.trim(),
+            method = method,
+            verifiedStatus = status
+        )
+        repo.addDebt(debt)
+        if (person.verified) {
+            triggerPlane("Sent to ${person.name} (pending verification)")
+        } else {
+            showToast("Updated ${person.name}") { repo.deleteDebt(debt.id) }
+        }
+    }
+
+    fun verifyDebt(debtId: String) = viewModelScope.launch {
+        repo.verifyDebt(debtId)
+        showToast("Verified! Home balance updated.")
+    }
+
+    fun deleteDebt(debtId: String) = viewModelScope.launch {
+        val old = uiState.value.debts.find { it.id == debtId } ?: return@launch
+        repo.deleteDebt(debtId)
+        showToast("Entry removed") { repo.addDebt(old) }
+    }
+
+    // People
+    fun addPerson(
+        name: String,
+        verified: Boolean,
+        avatarPreset: String = "",
+        avatarPhotoPath: String = "",
+        onCreated: (PersonEntity) -> Unit = {}
+    ) = viewModelScope.launch {
+        if (name.isBlank()) return@launch
+        val created = repo.addPerson(
+            name = name,
+            verified = verified,
+            avatarPreset = avatarPreset,
+            avatarPhotoPath = avatarPhotoPath,
+            profileAvatarKey = if (verified) profilePresetForName(name) else ""
+        )
+        onCreated(created)
+        showToast("Added ${created.name}")
+    }
+
+    fun updatePersonAvatar(personId: String, avatarPreset: String, avatarPhotoPath: String) =
+        viewModelScope.launch {
+            val person = uiState.value.people.find { it.id == personId } ?: return@launch
+            if (person.verified) return@launch
+            val prevPath = person.avatarPhotoPath
+            if (prevPath.isNotBlank() && prevPath != avatarPhotoPath) {
+                AvatarStorage.deleteFileQuietly(prevPath)
+            }
+            repo.updatePersonAvatar(personId, avatarPreset, avatarPhotoPath)
+            showToast("Avatar updated for ${person.name}")
+        }
+
+    fun deletePerson(personId: String) = viewModelScope.launch {
+        val person = uiState.value.people.find { it.id == personId }
+        if (person != null && person.avatarPhotoPath.isNotBlank()) {
+            AvatarStorage.deleteFileQuietly(person.avatarPhotoPath)
+        }
+        repo.deletePerson(personId)
+        showToast("Person deleted")
+    }
+
+    // Subscriptions
+    fun addSubscription(name: String, amount: Double, cycle: String, nextDue: String) =
+        viewModelScope.launch {
+            repo.addSubscription(
+                SubscriptionEntity(
+                    id = newUid("s"),
+                    name = name.trim(),
+                    amount = amount,
+                    cycle = cycle,
+                    nextDue = nextDue.ifBlank { todayIso(30) }
+                )
+            )
+            showToast("Subscription saved")
+        }
+
+    fun markSubscriptionPaid(sub: SubscriptionEntity) = viewModelScope.launch {
+        val prevDue = sub.nextDue
+        val months = when (sub.cycle) {
+            "yearly" -> 12
+            "quarterly" -> 3
+            else -> 1
+        }
+        val exp = ExpenseEntity(
+            id = newUid("e"),
+            amount = sub.amount,
+            date = todayIso(),
+            categoryId = "subscriptions",
+            note = sub.name,
+            method = "UPI"
+        )
+        val updated = sub.copy(nextDue = addMonthsIso(sub.nextDue, months))
+        repo.addExpense(exp)
+        repo.updateSubscription(updated)
+        showToast("Paid ${sub.name}") {
+            repo.deleteExpense(exp.id)
+            repo.updateSubscription(sub.copy(nextDue = prevDue))
+        }
+    }
+
+    fun toggleSubscriptionPaused(sub: SubscriptionEntity) = viewModelScope.launch {
+        repo.updateSubscription(sub.copy(paused = !sub.paused))
+        showToast(if (!sub.paused) "${sub.name} paused" else "${sub.name} resumed")
+    }
+
+    fun deleteSubscription(id: String) = viewModelScope.launch {
+        repo.deleteSubscription(id)
+        showToast("Subscription deleted")
+    }
+
+    // Loans
+    fun addLoan(name: String, principal: Double, rate: Double, tenure: Int, firstEmiDate: String) =
+        viewModelScope.launch {
+            repo.addLoan(
+                LoanEntity(
+                    id = newUid("l"),
+                    name = name.trim(),
+                    principal = principal,
+                    rate = rate,
+                    tenure = tenure.coerceAtLeast(1),
+                    firstEmiDate = firstEmiDate.ifBlank { todayIso(7) }
+                )
+            )
+            showToast("EMI loan saved")
+        }
+
+    fun markEmiPaid(loan: LoanEntity) = viewModelScope.launch {
+        val schedule = computeEmiSchedule(loan.principal, loan.rate, loan.tenure, loan.firstEmiDate)
+        val next = schedule.rows.getOrNull(loan.paidCount) ?: return@launch
+        val exp = ExpenseEntity(
+            id = newUid("e"),
+            amount = next.emi.toDouble(),
+            date = todayIso(),
+            categoryId = "emi",
+            note = "${loan.name} EMI #${next.index}",
+            method = "Bank"
+        )
+        repo.addExpense(exp)
+        repo.updateLoan(loan.copy(paidCount = loan.paidCount + 1))
+        showToast("Paid EMI #${next.index}") {
+            repo.deleteExpense(exp.id)
+            repo.updateLoan(loan)
+        }
+    }
+
+    fun deleteLoan(id: String) = viewModelScope.launch {
+        repo.deleteLoan(id)
+        showToast("EMI loan deleted")
+    }
+
+    // Split Groups
+    fun createGroup(
+        name: String,
+        type: String,
+        icon: String,
+        members: List<String>,
+        splitPreference: String,
+        onCreated: (GroupEntity) -> Unit
+    ) = viewModelScope.launch {
+        val cleanMembers = members.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val group = GroupEntity(
+            id = newUid("g"),
+            name = name.trim().ifEmpty { "$type group" },
+            type = type,
+            icon = icon,
+            membersCsv = cleanMembers.joinToString("||"),
+            splitPreference = splitPreference
+        )
+        repo.addGroup(group)
+        onCreated(group)
+    }
+
+    fun deleteGroup(groupId: String) = viewModelScope.launch {
+        repo.deleteGroup(groupId)
+        showToast("Group deleted")
+    }
+
+    fun addGroupItem(
+        groupId: String,
+        mode: String,
+        title: String,
+        category: String,
+        amount: Double,
+        paidBy: String,
+        splitWith: List<String>,
+        dateLabel: String = "Today"
+    ) = viewModelScope.launch {
+        val item = GroupItemEntity(
+            id = newUid("gi"),
+            groupId = groupId,
+            mode = mode,
+            title = title.trim().ifEmpty { if (mode == "loan") "Loan" else category },
+            category = category,
+            amount = amount,
+            paidBy = paidBy,
+            splitWithCsv = splitWith.joinToString("||"),
+            dateLabel = dateLabel
+        )
+        repo.addGroupItem(item)
+        showToast(if (mode == "loan") "Loan recorded" else "Expense split!")
+    }
+
+    fun deleteGroupItem(itemId: String) = viewModelScope.launch {
+        repo.deleteGroupItem(itemId)
+        showToast("Deleted")
+    }
+
+    fun recordGroupSettlement(groupId: String, memberName: String, signedOwedToYou: Double) =
+        viewModelScope.launch {
+            val isMemberOwesYou = signedOwedToYou > 0
+            val item = GroupItemEntity(
+                id = newUid("gi"),
+                groupId = groupId,
+                mode = "loan",
+                title = "Settled payment",
+                category = "Settlement",
+                amount = kotlin.math.abs(signedOwedToYou),
+                paidBy = if (isMemberOwesYou) memberName else "You",
+                splitWithCsv = if (isMemberOwesYou) "You" else memberName,
+                dateLabel = "Today"
+            )
+            repo.addGroupItem(item)
+            showToast("Recorded payment with $memberName") { repo.deleteGroupItem(item.id) }
+        }
+
+    // Export & Reset
+    fun generateExportCsv(): String {
+        val s = uiState.value
+        return buildExportCsv(
+            people = s.people,
+            debts = s.debts,
+            expenses = s.expenses,
+            subscriptions = s.subscriptions,
+            loans = s.loans,
+            groups = s.groups,
+            groupItems = s.groupItems
+        )
+    }
+
+    fun resetDemoData() = viewModelScope.launch {
+        repo.resetDemoData()
+        showToast("Demo data restored")
+    }
+
+    // JSON Backup Export & Import
+    fun exportBackupToUri(contentResolver: ContentResolver, uri: Uri) {
+        val snapshot = uiState.value
+        viewModelScope.launch {
+            val saved = runCatching {
+                val json = withContext(Dispatchers.Default) {
+                    BackupManager.encode(
+                        prefs = snapshot.prefs,
+                        people = snapshot.people,
+                        debts = snapshot.debts,
+                        expenses = snapshot.expenses,
+                        subscriptions = snapshot.subscriptions,
+                        loans = snapshot.loans,
+                        groups = snapshot.groups,
+                        groupItems = snapshot.groupItems
+                    )
+                }
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: error("Cannot open output stream")
+                }
+            }.isSuccess
+            showToast(if (saved) "Backup saved" else "Unable to save backup")
+        }
+    }
+
+    fun previewBackupFromUri(contentResolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { stream ->
+                        BackupManager.readBoundedUtf8(stream)
+                    }
+                }.getOrNull()
+            }
+            if (raw == null) {
+                showToast("Could not read backup file (missing or over 5 MB)")
+                return@launch
+            }
+            when (val result = withContext(Dispatchers.Default) { BackupManager.parse(raw) }) {
+                is BackupParseResult.Success -> _pendingImportBackup.value = result.backup
+                is BackupParseResult.Error -> showToast(result.message)
+            }
+        }
+    }
+
+    fun confirmImportBackup() {
+        val backup = _pendingImportBackup.value ?: return
+        _pendingImportBackup.value = null
+        viewModelScope.launch {
+            runCatching {
+                repo.restoreBackup(backup)
+            }.onSuccess {
+                showToast("Backup restored")
+            }.onFailure {
+                showToast("Failed to restore backup")
+            }
+        }
+    }
+
+    fun cancelImportBackup() {
+        _pendingImportBackup.value = null
+    }
+
+    // Toast & Paper Plane
+    fun showToast(text: String, undoAction: (suspend () -> Unit)? = null) {
+        val id = System.currentTimeMillis()
+        _toast.value = ToastMessage(id = id, text = text, undoAction = undoAction)
+        viewModelScope.launch {
+            delay(if (undoAction != null) 4500L else 2400L)
+            if (_toast.value?.id == id) _toast.value = null
+        }
+    }
+
+    fun triggerUndo() {
+        val action = _toast.value?.undoAction ?: return
+        _toast.value = null
+        viewModelScope.launch { action() }
+    }
+
+    fun dismissToast() {
+        _toast.value = null
+    }
+
+    private fun triggerPlane(text: String) {
+        if (uiState.value.prefs.reducedMotion) {
+            showToast(text)
+            return
+        }
+        val id = System.currentTimeMillis()
+        _planeEvent.value = PlaneEvent(id = id, text = text)
+        viewModelScope.launch {
+            delay(1250L)
+            if (_planeEvent.value?.id == id) _planeEvent.value = null
+        }
+    }
+}

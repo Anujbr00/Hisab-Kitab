@@ -1,0 +1,6 @@
+{
+  "name": "HisabKitab",
+  "description": "Track expenses, personal debts with verification, split bill groups, subscriptions, and EMI loans synced to your account.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

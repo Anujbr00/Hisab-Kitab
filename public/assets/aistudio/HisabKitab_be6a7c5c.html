@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HisabKitab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #000000;
+      --bg-elev: #0e0e10;
+      --card: #161618;
+      --card-2: #202024;
+      --card-3: #2a2a30;
+      --text: #f5f5f7;
+      --text-muted: #8e8e93;
+      --text-grey-pending: #6e6e73;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --blue: #2f80ed;
+      --blue-soft: rgba(47, 128, 237, 0.15);
+      --green: #30d158;
+      --green-soft: rgba(48, 209, 88, 0.14);
+      --red: #ff453a;
+      --red-soft: rgba(255, 69, 58, 0.14);
+      --amber: #ff9f43;
+      --nav-bg: rgba(22, 22, 24, 0.94);
+      --radius-lg: 24px;
+      --radius-md: 18px;
+      --shadow: 0 14px 44px rgba(0, 0, 0, 0.65);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased; min-height: 100%;
+    }
+    body { display: flex; justify-content: center; overflow-x: hidden; }
+    button, input, select { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; padding: 0; }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
+    button:active:not(:disabled) { transform: scale(0.97); }
+
+    .app-shell {
+      width: 100%; max-width: 460px; min-height: 100vh;
+      background: var(--bg); position: relative; padding-bottom: 108px;
+    }
+    @media (min-width: 600px) {
+      body { background: radial-gradient(circle at top, #18181c 0%, #050506 72%); }
+      .app-shell { border-left: 1px solid var(--border); border-right: 1px solid var(--border); box-shadow: var(--shadow); }
+    }
+
+    /* Top Bar — Locked */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 22px 10px; position: sticky; top: 0; z-index: 20; background: var(--bg);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .username-txt { font-size: 16px; font-weight: 600; letter-spacing: -0.2px; }
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+    }
+    .icon-btn:hover { background: var(--card-2); }
+    .icon-btn.ghost { background: transparent; border-color: transparent; width: 32px; height: 32px; color: var(--text-muted); }
+    .icon-btn.ghost:hover { background: var(--card); color: var(--text); }
+
+    /* Views */
+    .view { display: none; padding: 4px 22px 16px; animation: fadeIn 0.18s ease; }
+    .view.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Home Hero — Locked */
+    .hero-label-row { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+    .hero-label { font-size: 15px; font-weight: 500; color: var(--text-muted); }
+    .hero-arrows { display: flex; align-items: center; gap: 6px; }
+    .hero-amount-row { display: flex; align-items: baseline; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
+    .hero-big {
+      font-size: 48px; font-weight: 700; letter-spacing: -1.8px; line-height: 1.05;
+      font-variant-numeric: tabular-nums; display: inline-flex; align-items: baseline;
+      transition: color 0.25s ease;
+    }
+    .hero-big.is-debt { color: var(--red); }
+    .hero-pending { font-size: 20px; font-weight: 600; color: var(--text-grey-pending); font-variant-numeric: tabular-nums; }
+    .hero-sub { font-size: 14px; color: var(--text-muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+    /* Pure flat odometer digit roll */
+    .roll-digit { display: inline-block; overflow: hidden; height: 1.06em; line-height: 1.06em; vertical-align: bottom; }
+    .roll-track { display: flex; flex-direction: column; transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
+    .roll-track span { height: 1.06em; line-height: 1.06em; display: block; text-align: center; }
+    .reduced-motion .roll-track { transition: none !important; }
+
+    /* Dashed timeline */
+    .timeline-area { position: relative; height: 92px; margin: 20px 0 6px; }
+    .timeline-dashed { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1.5px dashed rgba(255,255,255,0.16); }
+    .timeline-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); padding: 6px 2px 22px; font-variant-numeric: tabular-nums; }
+
+    /* Summary row */
+    .summary-row { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 18px; }
+    .sum-item .s-label { font-size: 13px; color: var(--text-muted); margin-bottom: 4px; }
+    .sum-item .s-val { font-size: 21px; font-weight: 700; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; }
+    .sum-item.right { text-align: right; }
+    .sum-item.right .s-val { color: var(--text-grey-pending); }
+
+    /* Cards */
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px; margin-bottom: 14px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .card-title { font-size: 19px; font-weight: 700; letter-spacing: -0.4px; margin: 0; }
+    .card-link { font-size: 13px; font-weight: 500; color: var(--text-muted); padding: 4px 8px; border-radius: 999px; }
+    .card-link:hover { background: var(--card-2); color: var(--text); }
+
+    /* Blue verified tick */
+    .v-tick { display: inline-flex; align-items: center; width: 15px; height: 15px; flex-shrink: 0; }
+
+    /* Entry rows */
+    .entry-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 2px; border-bottom: 1px solid var(--border); cursor: pointer;
+    }
+    .entry-row:last-child { border-bottom: none; padding-bottom: 4px; }
+    .entry-row:first-child { padding-top: 4px; }
+    .entry-name-line { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; }
+    .entry-sub-line { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .entry-right { text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+    .entry-right .main-amt { font-size: 16px; font-weight: 700; }
+    .entry-right .pend-amt { font-size: 13px; font-weight: 600; color: var(--text-grey-pending); margin-top: 1px; }
+
+    /* Floating 5-slot bottom nav — Locked */
+    .bottom-nav-wrap {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      width: calc(100% - 32px); max-width: 428px; z-index: 40;
+    }
+    .bottom-nav {
+      width: 100%; background: var(--nav-bg); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border-strong); border-radius: 999px; padding: 8px 12px;
+      display: flex; align-items: center; justify-content: space-between; box-shadow: 0 14px 36px rgba(0,0,0,0.55);
+    }
+    .nav-item { width: 46px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
+    .nav-item.active { background: var(--card-2); color: var(--text); }
+    .nav-fab { width: 68px; height: 46px; border-radius: 999px; background: #fff; color: #000; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
+
+    /* Buttons, Seg, Chips */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; padding: 10px 16px; font-size: 13.5px; font-weight: 600; }
+    .btn-primary { background: #fff; color: #000; }
+    .btn-secondary { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: var(--red-soft); color: var(--red); }
+    .btn-sm { padding: 7px 13px; font-size: 12.5px; }
+    .btn-block { width: 100%; }
+
+    .seg { display: flex; background: var(--card-2); border-radius: 999px; padding: 4px; gap: 4px; }
+    .seg button { flex: 1; padding: 8px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+    .seg button.active { background: var(--card-3); color: var(--text); }
+
+    .chips-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 12px; scrollbar-width: none; }
+    .chips-row::-webkit-scrollbar { display: none; }
+    .chip { padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--card); border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; flex-shrink: 0; }
+    .chip.active { background: #fff; color: #000; border-color: transparent; }
+
+    /* Modals */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.74); backdrop-filter: blur(6px); z-index: 60; display: none; align-items: flex-end; justify-content: center; }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet {
+      width: 100%; max-width: 460px; max-height: 94vh;
+      background: var(--bg-elev); border-top-left-radius: 28px; border-top-right-radius: 28px;
+      border: 1px solid var(--border-strong); border-bottom: none;
+      display: flex; flex-direction: column; overflow: hidden;
+      animation: slideUp 0.2s cubic-bezier(0.2, 0.85, 0.3, 1);
+    }
+    .modal-sheet.full { height: 95vh; }
+    @keyframes slideUp { from { transform: translateY(28px); opacity: 0.7; } to { transform: translateY(0); opacity: 1; } }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 15px 18px 11px; gap: 10px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .sheet-body { padding: 14px 18px 24px; overflow-y: auto; flex: 1; }
+    .sheet-foot { padding: 12px 16px 18px; border-top: 1px solid var(--border); background: var(--card); flex-shrink: 0; }
+
+    /* Group Split Avatars & Type Grid (Matching User's 9 Screenshots!) */
+    .gtype-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .gtype-item {
+      background: var(--card); border: 1.5px solid var(--border); border-radius: 16px;
+      padding: 12px 4px; text-align: center; font-size: 11.5px; color: var(--text-muted);
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .gtype-item .gi { font-size: 24px; }
+    .gtype-item.active { border-color: #fff; color: var(--text); }
+
+    .member-row { display: flex; gap: 12px; overflow-x: auto; padding: 6px 0 10px; scrollbar-width: none; }
+    .member-chip { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 58px; position: relative; cursor: pointer; }
+    .member-avatar {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: var(--card-2); border: 1.5px dashed rgba(255,255,255,0.28);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 17px; color: #fff;
+    }
+    .member-chip.selected .member-avatar { border: 2px solid #fff; }
+    .member-rm {
+      position: absolute; top: -2px; right: 2px; width: 18px; height: 18px;
+      border-radius: 50%; background: var(--card-3); border: 1px solid var(--border-strong);
+      font-size: 10px; display: flex; align-items: center; justify-content: center;
+    }
+    .member-chip span { font-size: 12px; color: var(--text-muted); }
+
+    .settle-card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 4px 14px; margin-bottom: 14px; }
+    .settle-row { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .settle-row:last-child { border-bottom: none; }
+    .settle-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+
+    /* Progress bar for Group Totals */
+    .prog-track { height: 6px; background: var(--card-3); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .prog-fill { height: 100%; border-radius: 999px; background: #ff6b2c; }
+
+    /* Chat bubbles */
+    .thread { display: flex; flex-direction: column; gap: 10px; }
+    .bubble { max-width: 84%; border-radius: 16px; padding: 11px 13px; border: 1px solid var(--border); background: var(--card); }
+    .bubble.gave { align-self: flex-end; border-bottom-right-radius: 5px; }
+    .bubble.got { align-self: flex-start; border-bottom-left-radius: 5px; background: var(--card-2); }
+    .bubble.pending { border-style: dashed; border-color: rgba(255,255,255,0.22); }
+    .bubble-amt { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .bubble.pending .bubble-amt { color: var(--text-grey-pending); }
+    .bubble-meta { font-size: 11px; color: var(--text-muted); margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* Keypad */
+    .add-big { text-align: center; font-size: 48px; font-weight: 700; letter-spacing: -1.6px; padding: 8px 0 2px; font-variant-numeric: tabular-nums; }
+    .add-expr { text-align: center; font-size: 13px; color: var(--amber); min-height: 18px; margin-bottom: 4px; }
+    .add-hint { display: table; margin: 4px auto 10px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .add-hint.verified { background: var(--blue-soft); color: #60a5fa; }
+    .add-hint.local { background: var(--card-2); color: var(--text-muted); }
+    .keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 10px; }
+    .key-btn { height: 46px; border-radius: 14px; font-size: 21px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+    .key-btn:hover { background: var(--card-2); }
+    .key-btn.op { background: var(--card-2); color: var(--text-muted); font-size: 19px; }
+
+    /* Forms */
+    .field { margin-bottom: 11px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
+    .input { width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 13px; padding: 11px 13px; font-size: 14px; outline: none; }
+    .input:focus { border-color: var(--border-strong); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    /* Settings switch */
+    .settings-row { display: flex; align-items: center; justify-content: space-between; padding: 13px 2px; border-bottom: 1px solid var(--border); gap: 12px; }
+    .settings-row:last-child { border-bottom: none; }
+    .switch { width: 46px; height: 28px; border-radius: 999px; background: var(--card-3); position: relative; transition: background 0.18s; flex-shrink: 0; }
+    .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.18s; }
+    .switch.on { background: #fff; }
+    .switch.on::after { background: #000; transform: translateX(18px); }
+
+    /* EMI table */
+    .emi-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 8px; }
+    .emi-table th { text-align: left; color: var(--text-muted); padding: 6px 4px; border-bottom: 1px solid var(--border-strong); }
+    .emi-table td { padding: 6px 4px; border-bottom: 1px solid var(--border); }
+    .emi-table td:last-child, .emi-table th:last-child { text-align: right; }
+
+    /* Charts */
+    .chart-box { position: relative; height: 205px; width: 100%; }
+    .chart-box-sm { position: relative; height: 145px; width: 100%; }
+
+    /* Paper Plane */
+    .plane-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 120; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; }
+    .plane-overlay.show { display: flex; }
+    .plane-svg { width: 78px; height: 78px; color: #fff; animation: flyOut 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes flyOut { 0% { transform: translate(-60px,50px) scale(0.75) rotate(-18deg); opacity: 0; } 30% { transform: translate(0,0) scale(1.05) rotate(-5deg); opacity: 1; } 100% { transform: translate(110px,-110px) scale(0.55) rotate(-26deg); opacity: 0; } }
+    .reduced-motion .plane-svg { animation: none; opacity: 1; }
+
+    /* Toast */
+    .toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%) translateY(-88px); background: #fff; color: #000; padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; z-index: 130; display: flex; align-items: center; gap: 10px; transition: transform 0.24s cubic-bezier(0.2, 0.85, 0.3, 1); box-shadow: 0 8px 28px rgba(0,0,0,0.5); }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast-undo { color: #0b6e3f; font-weight: 800; text-decoration: underline; }
+
+    .muted { color: var(--text-muted); }
+    .small { font-size: 12px; }
+    .flex-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .mt-2 { margin-top: 8px; }
+    .mt-3 { margin-top: 12px; }
+    .mb-2 { margin-bottom: 8px; }
+    .hidden { display: none !important; }
+    .tabular { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar (Locked) -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="username-txt" id="topUsername">Anuj</span>
+        <button class="icon-btn ghost" id="btnTogglePrivacy" title="Hide or show amounts">
+          <svg id="eyeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <button class="icon-btn" id="btnOpenSettings" title="Settings">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </header>
+
+    <!-- HOME VIEW (Exact Locked Design + Dynamic Red/White Hero Color!) -->
+    <main id="view-home" class="view active">
+      <div class="hero-label-row">
+        <span class="hero-label" id="homeHeroLabel">Owed to you</span>
+        <div class="hero-arrows">
+          <button class="icon-btn ghost" id="homePrevMonth"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg></button>
+          <button class="icon-btn ghost" id="homeNextMonth"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></button>
+        </div>
+      </div>
+
+      <div class="hero-amount-row">
+        <div class="hero-big" id="homeHeroBig">₹0</div>
+        <div class="hero-pending hidden" id="homeHeroPending">+₹0</div>
+      </div>
+      <div class="hero-sub" id="homeHeroSub">You owe ₹0</div>
+
+      <div class="timeline-area">
+        <div class="timeline-dashed"></div>
+      </div>
+      <div class="timeline-axis">
+        <span>1</span><span>8</span><span>15</span><span>22</span><span id="homeLastDay">31</span>
+      </div>
+
+      <div class="summary-row">
+        <div class="sum-item">
+          <div class="s-label">Confirmed</div>
+          <div class="s-val" id="homeConfirmedVal">₹0</div>
+        </div>
+        <div class="sum-item right">
+          <div class="s-label">Pending</div>
+          <div class="s-val" id="homePendingVal">₹0</div>
+        </div>
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">Recent entries</h2>
+          <button class="card-link" id="btnHomeOpenGroups">Split bill →</button>
+        </div>
+        <div id="homeRecentList"></div>
+      </section>
+    </main>
+
+    <!-- BILLS & EMIs VIEW (Slot 2) -->
+    <main id="view-bills" class="view">
+      <div class="flex-between mb-2">
+        <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.6px;">Bills &amp; EMIs</h1>
+        <button class="btn btn-primary btn-sm" id="btnAddBillCtx">+ Add</button>
+      </div>
+      <div class="seg" id="billsSeg" style="margin-bottom:14px;">
+        <button class="active" data-btab="subs">Subscriptions</button>
+        <button data-btab="emis">EMI Loans</button>
+      </div>
+      <div class="card" style="padding:14px 16px;" id="billsSummaryBox"></div>
+      <div id="billsListArea"></div>
+    </main>
+
+    <!-- PEOPLE & SPLIT GROUPS VIEW (Slot 4) -->
+    <main id="view-people" class="view">
+      <div class="flex-between mb-2">
+        <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.6px;">People</h1>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-secondary btn-sm" id="btnOpenNewGroup">+ Group</button>
+          <button class="btn btn-primary btn-sm" id="btnOpenNewPerson">+ Person</button>
+        </div>
+      </div>
+
+      <div class="chips-row" id="peopleFilterChips">
+        <button class="chip active" data-pfilter="all">All</button>
+        <button class="chip" data-pfilter="get">They owe me</button>
+        <button class="chip" data-pfilter="owe">I owe them</button>
+      </div>
+
+      <div class="card" style="padding:8px 16px;" id="peopleListCard"></div>
+
+      <div class="card-head mt-3" style="margin-bottom:8px;">
+        <h2 class="card-title" style="font-size:17px;">Split bill groups</h2>
+      </div>
+      <div id="groupsListArea"></div>
+    </main>
+
+    <!-- SPENDING VIEW (Slot 5 — Exact Sikka Philosophy) -->
+    <main id="view-spending" class="view">
+      <div class="hero-label-row">
+        <span class="hero-label" id="spendMonthLabel">Spent in December</span>
+        <div class="hero-arrows">
+          <button class="icon-btn ghost" id="spendPrevMonth"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg></button>
+          <button class="icon-btn ghost" id="spendNextMonth"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></button>
+        </div>
+      </div>
+      <div class="hero-big" id="spendTotalVal" style="margin-top:4px;">₹0</div>
+      <div class="hero-sub" id="spendCountSub">0 entries</div>
+
+      <div class="card mt-3">
+        <h3 class="card-title" style="font-size:15px;margin-bottom:10px;">Monthly trend</h3>
+        <div class="chart-box-sm"><canvas id="spendTrendChart"></canvas></div>
+      </div>
+      <div class="card">
+        <h3 class="card-title" style="font-size:15px;margin-bottom:10px;">By category</h3>
+        <div class="chart-box"><canvas id="spendDonutChart"></canvas></div>
+        <div id="spendCatRows" class="mt-2"></div>
+      </div>
+    </main>
+
+    <!-- Bottom Floating Nav — Exact Locked 5-slot (Home · Bills · + · People · Spending) -->
+    <div class="bottom-nav-wrap">
+      <nav class="bottom-nav" aria-label="Primary navigation">
+        <button class="nav-item active" data-tab="home" title="Home">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>
+        </button>
+        <button class="nav-item" data-tab="bills" title="Bills &amp; EMIs">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2V3z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        </button>
+        <button class="nav-fab" id="btnOpenAdd" title="Add entry">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button class="nav-item" data-tab="people" title="People &amp; Split Groups">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </button>
+        <button class="nav-item" data-tab="spending" title="Spending">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- MODAL: FULL-SCREEN GROUP SPLIT DETAIL (Matching 1000165684–1000165690!) -->
+  <div class="modal-backdrop" id="modalGroupDetail">
+    <div class="modal-sheet full">
+      <div class="sheet-head">
+        <button class="icon-btn" data-close="modalGroupDetail"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg></button>
+        <div style="flex:1;min-width:0;padding-left:4px;">
+          <div style="font-size:17px;font-weight:700;" id="gdTitle">Friday dinners</div>
+          <div class="small muted" id="gdType">Friends</div>
+        </div>
+        <button class="icon-btn ghost" id="btnDelGroup" style="color:var(--red);" title="Delete group">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div id="gdHero"></div>
+        <div class="seg" id="gdTabs" style="margin:14px 0;">
+          <button class="active" data-gtab="expenses">Expenses</button>
+          <button data-gtab="settle">Settle up</button>
+          <button data-gtab="totals">Totals</button>
+        </div>
+        <div id="gdContent"></div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn btn-primary btn-block" id="btnGdAddExp" style="padding:14px;font-size:15px;">+ Add expense</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW GROUP (Matching 1000165682 & 1000165683!) -->
+  <div class="modal-backdrop" id="modalNewGroup">
+    <div class="modal-sheet full">
+      <div class="sheet-head">
+        <button class="icon-btn" data-close="modalNewGroup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        <h3 style="margin:0;font-size:18px;font-weight:700;">New group</h3>
+        <span style="width:38px;"></span>
+      </div>
+      <div class="sheet-body">
+        <div class="gtype-grid" id="ngTypeGrid">
+          <button class="gtype-item" data-gtype="Flatmates"><span class="gi">🧾</span><span>Flatmates</span></button>
+          <button class="gtype-item active" data-gtype="Friends"><span class="gi">☕</span><span>Friends</span></button>
+          <button class="gtype-item" data-gtype="Trip"><span class="gi">🎫</span><span>Trip</span></button>
+          <button class="gtype-item" data-gtype="Couple"><span class="gi">🎟️</span><span>Couple</span></button>
+        </div>
+
+        <div class="field">
+          <label>Group name</label>
+          <input class="input" id="ngName" placeholder="Friday dinners" />
+        </div>
+
+        <div class="hidden mb-2" id="ngCoupleOpts">
+          <div class="small muted mb-2" style="font-weight:600;">How do you two usually split?</div>
+          <div class="chips-row">
+            <button class="chip active" type="button" data-csplit="Half each">Half each</button>
+            <button class="chip" type="button" data-csplit="In a ratio">In a ratio</button>
+            <button class="chip" type="button" data-csplit="It varies">It varies</button>
+          </div>
+        </div>
+
+        <div class="small muted" style="font-weight:700;margin-top:8px;">Who's in?</div>
+        <div class="member-row" id="ngMembersRow"></div>
+
+        <div style="display:flex;gap:8px;margin-top:6px;">
+          <input class="input" id="ngMemberInput" placeholder="A name, like Priya" style="flex:1;" />
+          <button class="btn btn-secondary" id="btnNgAddMember" type="button">Add</button>
+        </div>
+        <div class="small muted mt-2">Add names now and send invite links later. Everyone here counts in the split.</div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn btn-primary btn-block" id="btnStartGroup" style="padding:14px;font-size:15px;">Start group</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GROUP ADD EXPENSE / LOAN (Matching 1000165685 & 1000165686!) -->
+  <div class="modal-backdrop" id="modalGroupTx">
+    <div class="modal-sheet full">
+      <div class="sheet-head">
+        <button class="icon-btn" data-close="modalGroupTx"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        <div class="seg" id="gtModeSeg" style="width:200px;">
+          <button class="active" data-gtmode="expense">Expense</button>
+          <button data-gtmode="loan">Loan</button>
+        </div>
+        <span style="width:38px;"></span>
+      </div>
+      <div class="sheet-body" style="padding-bottom:6px;">
+        <div class="add-big" id="gtAmtBig">₹0</div>
+        <div class="add-expr" id="gtExprPreview"></div>
+        <div class="row-2 mb-2">
+          <select class="input" id="gtCatSelect">
+            <option value="Food and drinks">Food and drinks</option>
+            <option value="Transport">Transport</option>
+            <option value="Rent">Rent</option>
+            <option value="Shopping">Shopping</option>
+            <option value="Other">Other</option>
+          </select>
+          <input class="input" id="gtTitleInput" placeholder="What was it?" />
+        </div>
+        <div class="card" style="padding:12px 14px;margin-bottom:0;">
+          <div class="flex-between mb-2">
+            <span class="small muted" id="gtSplitLabel">Paid by</span>
+            <select class="input" id="gtPaidBy" style="width:auto;padding:6px 10px;font-size:13px;"></select>
+            <span class="small muted" id="gtSplitRight">split equally</span>
+          </div>
+          <div class="member-row" id="gtMembersRow" style="padding-bottom:2px;"></div>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <div class="keypad" id="gtKeypad">
+          <button class="key-btn" data-key="7">7</button>
+          <button class="key-btn" data-key="8">8</button>
+          <button class="key-btn" data-key="9">9</button>
+          <button class="key-btn op" data-key="÷">÷</button>
+          <button class="key-btn" data-key="4">4</button>
+          <button class="key-btn" data-key="5">5</button>
+          <button class="key-btn" data-key="6">6</button>
+          <button class="key-btn op" data-key="×">×</button>
+          <button class="key-btn" data-key="1">1</button>
+          <button class="key-btn" data-key="2">2</button>
+          <button class="key-btn" data-key="3">3</button>
+          <button class="key-btn op" data-key="-">−</button>
+          <button class="key-btn" data-key=".">.</button>
+          <button class="key-btn" data-key="0">0</button>
+          <button class="key-btn" data-key="back">⌫</button>
+          <button class="key-btn op" data-key="+">+</button>
+        </div>
+        <button class="btn btn-primary btn-block" id="btnSaveGroupTx" style="padding:14px;font-size:15px;">Add expense</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GROUP EXPENSE DETAIL (Matching 1000165687!) -->
+  <div class="modal-backdrop" id="modalGroupExpDetail">
+    <div class="modal-sheet">
+      <div class="sheet-head">
+        <h3 style="margin:0;font-size:18px;font-weight:700;" id="gedCat">Food and drinks</h3>
+        <button class="icon-btn" data-close="modalGroupExpDetail"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div class="sheet-body" id="gedBody"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD UPI ID / MY QR (Matching 1000165689!) -->
+  <div class="modal-backdrop" id="modalUpiQr">
+    <div class="modal-sheet">
+      <div class="sheet-head">
+        <h3 style="margin:0;font-size:18px;font-weight:700;">Add your UPI ID</h3>
+        <button class="icon-btn" data-close="modalUpiQr"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div class="sheet-body">
+        <p class="small muted" id="upiSubText" style="margin-top:0;">Add your UPI ID so they can scan a QR to pay you back.</p>
+        <div class="field">
+          <label>Your UPI ID</label>
+          <input class="input" id="upiIdInput" placeholder="name@bank" />
+        </div>
+        <p class="small muted">Only people in your groups see your UPI ID, and only when they open Pay to pay you back.</p>
+        <div class="row-2 mt-3">
+          <button class="btn btn-secondary" id="btnRemoveUpi">Remove UPI ID</button>
+          <button class="btn btn-primary" id="btnSaveUpi">Save UPI ID</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MAIN FULL-SCREEN ADD SHEET -->
+  <div class="modal-backdrop" id="modalAdd">
+    <div class="modal-sheet full">
+      <div class="sheet-head">
+        <button class="icon-btn" data-close="modalAdd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        <div class="seg" id="addModeSeg" style="flex:1;max-width:300px;">
+          <button class="active" data-mode="expense">Expense</button>
+          <button data-mode="they_owe">They owe me</button>
+          <button data-mode="i_owe">I owe them</button>
+        </div>
+        <span style="width:38px;"></span>
+      </div>
+      <div class="sheet-body" style="padding-bottom:8px;">
+        <div class="add-big" id="addAmountBig">₹0</div>
+        <div class="add-expr" id="addExprPreview"></div>
+        <div class="add-hint local hidden" id="addHint">Updates balance immediately</div>
+
+        <div class="field hidden" id="addPersonWrap">
+          <label>Person (blue tick = verified app user)</label>
+          <div style="display:flex;gap:8px;">
+            <select class="input" id="addPersonSelect" style="flex:1;"></select>
+            <button class="btn btn-secondary btn-sm" id="btnAddPersonInline">+ New</button>
+          </div>
+        </div>
+        <div class="field"><input class="input" id="addNoteInput" placeholder="Add a note (e.g., Dinner, cab, tickets)" /></div>
+        <div class="row-2">
+          <div class="field"><label>Date</label><input class="input" type="date" id="addDateInput" /></div>
+          <div class="field"><label>Method</label><select class="input" id="addMethodSelect"><option>UPI</option><option>Cash</option><option>Bank</option><option>Card</option></select></div>
+        </div>
+        <div class="field" id="addCatWrap"><label>Category</label><div class="chips-row" id="addCatChips" style="padding-bottom:0;"></div></div>
+      </div>
+      <div class="sheet-foot">
+        <div class="keypad" id="addKeypad">
+          <button class="key-btn" data-key="7">7</button><button class="key-btn" data-key="8">8</button><button class="key-btn" data-key="9">9</button><button class="key-btn op" data-key="÷">÷</button>
+          <button class="key-btn" data-key="4">4</button><button class="key-btn" data-key="5">5</button><button class="key-btn" data-key="6">6</button><button class="key-btn op" data-key="×">×</button>
+          <button class="key-btn" data-key="1">1</button><button class="key-btn" data-key="2">2</button><button class="key-btn" data-key="3">3</button><button class="key-btn op" data-key="-">−</button>
+          <button class="key-btn" data-key=".">.</button><button class="key-btn" data-key="0">0</button><button class="key-btn" data-key="back">⌫</button><button class="key-btn op" data-key="+">+</button>
+        </div>
+        <button class="btn btn-primary btn-block" id="btnSaveAdd" style="padding:14px;font-size:15px;" disabled>Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PERSON DETAIL -->
+  <div class="modal-backdrop" id="modalPerson">
+    <div class="modal-sheet full">
+      <div class="sheet-head">
+        <button class="icon-btn" data-close="modalPerson"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg></button>
+        <div style="flex:1;text-align:center;">
+          <div id="pdName" style="font-size:16px;font-weight:700;display:inline-flex;align-items:center;gap:6px;">Person</div>
+          <div class="small muted" id="pdSub">Balance</div>
+        </div>
+        <button class="icon-btn ghost" id="btnDelPerson" style="color:var(--red);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg></button>
+      </div>
+      <div class="sheet-body" id="pdBody"></div>
+      <div class="sheet-foot">
+        <div class="row-2">
+          <button class="btn btn-secondary" id="pdBtnReturn">Record return</button>
+          <button class="btn btn-primary" id="pdBtnAdd">Add entry</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW PERSON -->
+  <div class="modal-backdrop" id="modalNewPerson">
+    <div class="modal-sheet">
+      <div class="sheet-head">
+        <h3 style="margin:0;font-size:17px;font-weight:700;">Add person</h3>
+        <button class="icon-btn" data-close="modalNewPerson"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div class="sheet-body">
+        <div class="field"><label>Name</label><input class="input" id="npName" placeholder="e.g., Rohan" /></div>
+        <div class="settings-row" style="padding-top:4px;">
+          <div>
+            <div style="font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;">Verified app user <span class="v-tick"><svg viewBox="0 0 24 24" width="15" height="15"><circle cx="12" cy="12" r="10" fill="#2f80ed"/><path d="M8.5 12.3l2.3 2.3 4.7-4.9" stroke="#fff" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+            <div class="small muted">Entries stay grey until verified by them</div>
+          </div>
+          <button class="switch" id="npVerifiedToggle"></button>
+        </div>
+        <button class="btn btn-primary btn-block mt-3" id="btnSavePerson">Save person</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: RECORD RETURN -->
+  <div class="modal-backdrop" id="modalReturn">
+    <div class="modal-sheet">
+      <div class="sheet-head">
+        <h3 style="margin:0;font-size:17px;font-weight:700;">Record return</h3>
+        <button class="icon-btn" data-close="modalReturn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div class="sheet-body">
+        <div class="field"><label>Direction</label><select class="input" id="retDir"><option value="they_returned">They returned money to me</option><option value="i_returned">I returned money to them</option></select></div>
+        <div class="field"><label>Amount (₹)</label><input class="input" type="number" id="retAmount" placeholder="500" /></div>
+        <div class="field"><label>Note</label><input class="input" id="retNote" placeholder="Paid via UPI" /></div>
+        <button class="btn btn-primary btn-block mt-2" id="btnSaveReturn">Save return</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD SUB / EMI -->
+  <div class="modal-backdrop" id="modalNewSub">
+    <div class="modal-sheet">
+      <div class="sheet-head"><h3 style="margin:0;font-size:17px;font-weight:700;">Add subscription</h3><button class="icon-btn" data-close="modalNewSub"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="sheet-body">
+        <div class="field"><label>Name</label><input class="input" id="subName" placeholder="Netflix" /></div>
+        <div class="row-2"><div class="field"><label>Amount (₹)</label><input class="input" type="number" id="subAmount" placeholder="199" /></div><div class="field"><label>Cycle</label><select class="input" id="subCycle"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></div></div>
+        <div class="field"><label>Next due date</label><input class="input" type="date" id="subDue" /></div>
+        <button class="btn btn-primary btn-block mt-2" id="btnSaveSub">Save subscription</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modalNewEmi">
+    <div class="modal-sheet full">
+      <div class="sheet-head"><button class="icon-btn" data-close="modalNewEmi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button><h3 style="margin:0;font-size:17px;font-weight:700;">Add EMI Loan</h3><span style="width:38px;"></span></div>
+      <div class="sheet-body">
+        <div class="field"><label>Loan name</label><input class="input" id="emiName" placeholder="Bike loan" /></div>
+        <div class="row-2"><div class="field"><label>Principal (₹)</label><input class="input" type="number" id="emiPrincipal" value="80000" /></div><div class="field"><label>Rate (% p.a.)</label><input class="input" type="number" id="emiRate" value="10.5" step="0.1" /></div></div>
+        <div class="row-2"><div class="field"><label>Tenure (mo)</label><input class="input" type="number" id="emiTenure" value="12" /></div><div class="field"><label>First EMI date</label><input class="input" type="date" id="emiFirstDate" /></div></div>
+        <div class="card" style="padding:14px;" id="emiPreviewBox"></div>
+        <button class="btn btn-primary btn-block mt-2" id="btnSaveEmi">Save EMI loan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SETTINGS -->
+  <div class="modal-backdrop" id="modalSettings">
+    <div class="modal-sheet">
+      <div class="sheet-head"><h3 style="margin:0;font-size:17px;font-weight:700;">Settings</h3><button class="icon-btn" data-close="modalSettings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="sheet-body">
+        <div class="field"><label>Username</label><input class="input" id="setUsernameInput" value="Anuj" /></div>
+        <div class="settings-row"><span>Hide amounts</span><button class="switch" id="toggleHideAmt"></button></div>
+        <div class="settings-row"><span>Reduced motion</span><button class="switch" id="toggleReduced"></button></div>
+        <div class="settings-row" style="cursor:pointer;" id="btnFlipTest"><span>Test red debt-heavy Home state</span><span class="small muted">Add ₹6,000 debt</span></div>
+        <div class="settings-row" style="cursor:pointer;" id="btnTestSpin"><span>Replay digit roll animation</span><span class="small muted">Preview</span></div>
+        <div class="settings-row" style="cursor:pointer;" id="btnResetDemo"><span style="color:var(--red);">Reset demo data</span><span class="small muted">Restore</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="plane-overlay" id="planeOverlay">
+    <svg class="plane-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" fill="rgba(255,255,255,0.22)" /></svg>
+    <div style="font-size:15px;font-weight:700;" id="planeText">Sent</div>
+  </div>
+
+  <div class="toast" id="toast"><span id="toastText"></span><button class="toast-undo hidden" id="toastUndoBtn">Undo</button></div>
+
+  <script>
+    const STORAGE_KEY = 'hisabkitab_interactive_v3';
+    const BLUE_TICK = `<span class="v-tick" title="Verified user"><svg viewBox="0 0 24 24" width="15" height="15"><circle cx="12" cy="12" r="10" fill="#2f80ed"/><path d="M8.5 12.3l2.3 2.3 4.7-4.9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+    const CATS = [
+      { id: 'food', name: 'Food', color: '#ff9f43' },
+      { id: 'groceries', name: 'Groceries', color: '#30d158' },
+      { id: 'transport', name: 'Transport', color: '#0a84ff' },
+      { id: 'rent', name: 'Rent', color: '#bf5af2' },
+      { id: 'subscriptions', name: 'Subscriptions', color: '#64d2ff' },
+      { id: 'emi', name: 'EMI Loans', color: '#ffd60a' },
+      { id: 'shopping', name: 'Shopping', color: '#ff6482' },
+      { id: 'other', name: 'Other', color: '#8e8e93' }
+    ];
+
+    function todayISO(off = 0) {
+      const d = new Date(); d.setDate(d.getDate() + off);
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function uid() { return 'hk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6); }
+
+    function makeSeed() {
+      const now = new Date(), y = now.getFullYear(), m = String(now.getMonth() + 1).padStart(2, '0');
+      const dStr = d => `${y}-${m}-${String(Math.min(d, new Date(y, now.getMonth() + 1, 0).getDate())).padStart(2, '0')}`;
+      return {
+        username: 'Anuj', upiId: '', hideAmounts: false, reducedMotion: false,
+        viewYear: now.getFullYear(), viewMonth: now.getMonth(),
+        peopleFilter: 'all', billsTab: 'subs', gdTab: 'expenses', simplifyDebts: true,
+        people: [
+          { id: 'p_sanjay', name: 'Sanjay', verified: true },
+          { id: 'p_priya', name: 'Priya', verified: false },
+          { id: 'p_rohan', name: 'Rohan', verified: true }
+        ],
+        debts: [
+          { id: 'd1', personId: 'p_sanjay', dir: 'they_owe', amount: 5000, date: dStr(4), note: 'Trip tickets', method: 'UPI', verifiedStatus: 'confirmed' },
+          { id: 'd2', personId: 'p_sanjay', dir: 'they_owe', amount: 400, date: dStr(12), note: 'Lunch & coffee', method: 'UPI', verifiedStatus: 'pending' },
+          { id: 'd3', personId: 'p_priya', dir: 'i_owe', amount: 1200, date: dStr(7), note: 'Electricity share', method: 'UPI', verifiedStatus: 'confirmed' }
+        ],
+        expenses: [
+          { id: 'e1', amount: 12000, date: dStr(2), categoryId: 'rent', note: 'Room rent', method: 'Bank' },
+          { id: 'e2', amount: 1650, date: dStr(6), categoryId: 'groceries', note: 'Weekly groceries', method: 'UPI' },
+          { id: 'e3', amount: 480, date: dStr(11), categoryId: 'food', note: 'Biryani night', method: 'UPI' },
+          { id: 'e4', amount: 360, date: dStr(15), categoryId: 'transport', note: 'Auto & metro', method: 'Cash' }
+        ],
+        subscriptions: [
+          { id: 's1', name: 'Netflix', amount: 199, cycle: 'monthly', nextDue: todayISO(5), paused: false },
+          { id: 's2', name: 'Jio Fiber', amount: 599, cycle: 'monthly', nextDue: todayISO(11), paused: false }
+        ],
+        loans: [
+          { id: 'l1', name: 'Bike loan', principal: 80000, rate: 10.5, tenure: 12, firstEmiDate: todayISO(8), paidCount: 0 }
+        ],
+        groups: [
+          {
+            id: 'g_friday', name: 'Friday dinners', type: 'Friends', icon: '☕',
+            members: ['You', 'Sajan', 'Vikas', 'Jeetu'],
+            items: [
+              { id: 'gi1', mode: 'expense', title: 'Dinner', category: 'Food and drinks', amount: 555, paidBy: 'You', splitWith: ['You', 'Sajan', 'Vikas', 'Jeetu'], date: 'Sun 27 Dec' }
+            ]
+          }
+        ]
+      };
+    }
+
+    let state = loadState();
+    let addMode = 'expense', addExpr = '0', addCatId = 'food';
+    let activePersonId = null, activeGroupId = null, expandedSettleMember = 'Sajan';
+    let ngType = 'Friends', ngMembers = ['You', 'Sajan', 'Vikas', 'Jeetu'];
+    let gtMode = 'expense', gtExpr = '0', gtSelected = [];
+    let trendChart = null, donutChart = null, undoFn = null, prevHeroNum = 0;
+
+    function loadState() {
+      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return Object.assign(makeSeed(), JSON.parse(raw)); } catch (e) {}
+      return makeSeed();
+    }
+    function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+    function fmtINR(n, mask = true) {
+      if (mask && state.hideAmounts) return '₹••••';
+      const v = Math.abs(Number(n) || 0);
+      return (n < 0 ? '−' : '') + '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+    function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function getCat(id) { return CATS.find(c => c.id === id) || CATS[CATS.length - 1]; }
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function monthName(m) { return new Date(2026, m, 1).toLocaleString('en-IN', { month: 'long' }); }
+
+    function showToast(msg, onUndo = null) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      const ub = document.getElementById('toastUndoBtn');
+      undoFn = onUndo; ub.classList.toggle('hidden', !onUndo);
+      el.classList.add('show');
+      clearTimeout(el._t); el._t = setTimeout(() => { el.classList.remove('show'); undoFn = null; }, onUndo ? 4500 : 2300);
+    }
+    function launchPlane(text) {
+      if (state.reducedMotion) { showToast(text); return; }
+      const ov = document.getElementById('planeOverlay');
+      document.getElementById('planeText').textContent = text;
+      ov.classList.add('show'); setTimeout(() => ov.classList.remove('show'), 1150);
+    }
+
+    function renderRollingNumber(el, targetNum, isDebtRed) {
+      el.classList.toggle('is-debt', !!isDebtRed);
+      if (state.hideAmounts) { el.textContent = '₹••••'; return; }
+      const formatted = '₹' + Math.abs(Math.round(targetNum)).toLocaleString('en-IN');
+      if (state.reducedMotion) { el.textContent = formatted; prevHeroNum = targetNum; return; }
+      el.innerHTML = '';
+      for (const ch of formatted) {
+        if (/\d/.test(ch)) {
+          const digit = parseInt(ch, 10);
+          const wrap = document.createElement('span'); wrap.className = 'roll-digit';
+          const track = document.createElement('span'); track.className = 'roll-track';
+          for (let d = 0; d <= 9; d++) { const s = document.createElement('span'); s.textContent = d; track.appendChild(s); }
+          const startDigit = (prevHeroNum !== targetNum) ? ((digit + 5) % 10) : digit;
+          track.style.transition = 'none'; track.style.transform = `translateY(-${startDigit * 1.06}em)`;
+          wrap.appendChild(track); el.appendChild(wrap);
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            track.style.transition = 'transform 0.72s cubic-bezier(0.22, 1, 0.36, 1)';
+            track.style.transform = `translateY(-${digit * 1.06}em)`;
+          }));
+        } else { const s = document.createElement('span'); s.textContent = ch; el.appendChild(s); }
+      }
+      prevHeroNum = targetNum;
+    }
+
+    function personStats(pid) {
+      let confirmed = 0, pending = 0;
+      for (const d of state.debts) {
+        if (d.personId !== pid) continue;
+        const delta = (d.dir === 'they_owe' || d.dir === 'i_returned') ? Number(d.amount) : -Number(d.amount);
+        if (d.verifiedStatus === 'pending') pending += delta; else confirmed += delta;
+      }
+      return { confirmed: Math.round(confirmed), pending: Math.round(pending) };
+    }
+
+    function computeGroupNet(g) {
+      // Returns net balance per member from "You"'s perspective
+      const owes = {}; // member -> positive means member owes You
+      g.members.forEach(m => { if (m !== 'You') owes[m] = 0; });
+      for (const item of (g.items || [])) {
+        const amt = Number(item.amount) || 0;
+        if (item.mode === 'loan') {
+          if (item.paidBy === 'You') item.splitWith.forEach(m => { if (m !== 'You') owes[m] = (owes[m] || 0) + amt; });
+          else if (item.splitWith.includes('You')) owes[item.paidBy] = (owes[item.paidBy] || 0) - amt;
+        } else {
+          const share = amt / Math.max(1, item.splitWith.length);
+          if (item.paidBy === 'You') item.splitWith.forEach(m => { if (m !== 'You') owes[m] = (owes[m] || 0) + share; });
+          else if (item.splitWith.includes('You')) owes[item.paidBy] = (owes[item.paidBy] || 0) - share;
+        }
+      }
+      const total = Object.values(owes).reduce((s, v) => s + v, 0);
+      return { owes, total: Math.round(total * 100) / 100 };
+    }
+
+    function renderAll() {
+      document.body.classList.toggle('reduced-motion', !!state.reducedMotion);
+      document.getElementById('topUsername').textContent = state.username || 'Anuj';
+      document.getElementById('setUsernameInput').value = state.username || 'Anuj';
+      document.getElementById('toggleHideAmt').classList.toggle('on', !!state.hideAmounts);
+      document.getElementById('toggleReduced').classList.toggle('on', !!state.reducedMotion);
+      renderHome();
+      renderBills();
+      renderPeople();
+      renderSpending();
+      if (activePersonId && document.getElementById('modalPerson').classList.contains('open')) renderPersonDetail();
+      if (activeGroupId && document.getElementById('modalGroupDetail').classList.contains('open')) renderGroupDetail();
+    }
+
+    function renderHome() {
+      let owedToYou = 0, youOwe = 0, pendToYou = 0, pendYouOwe = 0;
+      for (const p of state.people) {
+        const s = personStats(p.id);
+        if (s.confirmed > 0) owedToYou += s.confirmed;
+        if (s.confirmed < 0) youOwe += Math.abs(s.confirmed);
+        if (s.pending > 0) pendToYou += s.pending;
+        if (s.pending < 0) pendYouOwe += Math.abs(s.pending);
+      }
+
+      const owedIsLarger = owedToYou >= youOwe;
+      const bigVal = owedIsLarger ? owedToYou : youOwe;
+      const smallVal = owedIsLarger ? youOwe : owedToYou;
+      const pendingBeside = owedIsLarger ? pendToYou : pendYouOwe;
+
+      document.getElementById('homeHeroLabel').textContent = owedIsLarger ? 'Owed to you' : 'You owe';
+      // Red when you owe more; white when owed to you is higher!
+      renderRollingNumber(document.getElementById('homeHeroBig'), bigVal, !owedIsLarger);
+
+      const pendEl = document.getElementById('homeHeroPending');
+      if (pendingBeside > 0 && !state.hideAmounts) { pendEl.classList.remove('hidden'); pendEl.textContent = `+${fmtINR(pendingBeside, false)}`; }
+      else pendEl.classList.add('hidden');
+
+      document.getElementById('homeHeroSub').textContent = owedIsLarger
+        ? `You owe ${fmtINR(smallVal)}`
+        : `Owed to you ${fmtINR(smallVal)}`;
+
+      document.getElementById('homeConfirmedVal').textContent = fmtINR(owedIsLarger ? owedToYou : youOwe);
+      document.getElementById('homePendingVal').textContent = fmtINR(pendToYou + pendYouOwe);
+      document.getElementById('homeLastDay').textContent = new Date(state.viewYear, state.viewMonth + 1, 0).getDate();
+
+      const listEl = document.getElementById('homeRecentList');
+      listEl.innerHTML = state.people.slice(0, 4).map(p => {
+        const s = personStats(p.id);
+        const mainText = s.confirmed > 0 ? fmtINR(s.confirmed) : s.confirmed < 0 ? `You owe ${fmtINR(Math.abs(s.confirmed))}` : 'Settled';
+        const mainColor = s.confirmed < 0 ? 'color:var(--red);font-weight:600;' : '';
+        return `
+          <div class="entry-row" data-home-pid="${p.id}">
+            <div>
+              <div class="entry-name-line">${esc(p.name)}${p.verified ? BLUE_TICK : ''}</div>
+              <div class="entry-sub-line">${p.verified ? 'Verified app user' : 'Private note'}</div>
+            </div>
+            <div class="entry-right">
+              <div class="main-amt" style="${mainColor}">${mainText}</div>
+              ${s.pending !== 0 && !state.hideAmounts ? `<div class="pend-amt">${s.pending > 0 ? '+' : '−'}${fmtINR(Math.abs(s.pending), false)}</div>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+      listEl.querySelectorAll('[data-home-pid]').forEach(el => el.addEventListener('click', () => openPersonDetail(el.dataset.homePid)));
+    }
+
+    function renderPeople() {
+      let list = state.people.map(p => ({ p, ...personStats(p.id) }));
+      if (state.peopleFilter === 'get') list = list.filter(x => x.confirmed > 0 || x.pending > 0);
+      if (state.peopleFilter === 'owe') list = list.filter(x => x.confirmed < 0 || x.pending < 0);
+
+      document.getElementById('peopleListCard').innerHTML = list.map(x => `
+        <div class="entry-row" data-pid="${x.p.id}">
+          <div>
+            <div class="entry-name-line">${esc(x.p.name)}${x.p.verified ? BLUE_TICK : ''}</div>
+            <div class="entry-sub-line">${x.p.verified ? 'Verified · tap to review pending' : 'Private · auto-calculated'}</div>
+          </div>
+          <div class="entry-right">
+            <div class="main-amt" style="${x.confirmed > 0 ? 'color:var(--green)' : x.confirmed < 0 ? 'color:var(--red)' : 'color:var(--text-muted)'}">${fmtINR(Math.abs(x.confirmed))}</div>
+            ${x.pending !== 0 && !state.hideAmounts ? `<div class="pend-amt">+${fmtINR(Math.abs(x.pending), false)} pending</div>` : `<div class="entry-sub-line">${x.confirmed > 0 ? 'owes you' : x.confirmed < 0 ? 'you owe' : 'settled'}</div>`}
+          </div>
+        </div>`).join('') || `<div class="small muted" style="text-align:center;padding:16px 0;">No people in this filter.</div>`;
+
+      document.querySelectorAll('#peopleListCard [data-pid]').forEach(el => el.addEventListener('click', () => openPersonDetail(el.dataset.pid)));
+
+      // Render Split Bill Groups
+      const ga = document.getElementById('groupsListArea');
+      ga.innerHTML = state.groups.map(g => {
+        const net = computeGroupNet(g);
+        const lbl = net.total > 0 ? 'You get back' : net.total < 0 ? 'You owe' : 'All square';
+        const col = net.total > 0 ? 'color:var(--green)' : net.total < 0 ? 'color:var(--red)' : 'color:var(--text-muted)';
+        return `
+          <div class="card" style="padding:14px 16px;cursor:pointer;margin-bottom:10px;" data-open-gid="${g.id}">
+            <div class="flex-between">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <span style="font-size:26px;">${g.icon || '☕'}</span>
+                <div>
+                  <div style="font-size:15.5px;font-weight:700;">${esc(g.name)}</div>
+                  <div class="small muted">${esc(g.type)} · ${g.members.length} members</div>
+                </div>
+              </div>
+              <div class="entry-right">
+                <div class="main-amt" style="${col}">${fmtINR(Math.abs(net.total), false)}</div>
+                <div class="entry-sub-line">${lbl}</div>
+              </div>
+            </div>
+          </div>`;
+      }).join('') || `<div class="card small muted" style="text-align:center;">No groups yet. Tap "+ Group" to split a bill.</div>`;
+      ga.querySelectorAll('[data-open-gid]').forEach(el => el.addEventListener('click', () => openGroupDetail(el.dataset.openGid)));
+    }
+
+    function openGroupDetail(gid) {
+      activeGroupId = gid;
+      state.gdTab = 'expenses';
+      renderGroupDetail();
+      openModal('modalGroupDetail');
+    }
+
+    function renderGroupDetail() {
+      const g = state.groups.find(x => x.id === activeGroupId);
+      if (!g) return;
+      document.getElementById('gdTitle').textContent = `${g.icon || '☕'} ${g.name}`;
+      document.getElementById('gdType').textContent = `${g.type} · ${g.members.length} members`;
+
+      const { owes, total } = computeGroupNet(g);
+      const breakdown = Object.entries(owes).filter(([, v]) => Math.abs(v) > 0.01).map(([m, v]) => `${m} ₹${Math.abs(v).toFixed(2).replace(/\.00$/, '')}`).join(' · ');
+      const heroColor = total > 0 ? 'var(--green)' : total < 0 ? 'var(--red)' : 'var(--text-muted)';
+      const heroLbl = total > 0 ? 'You get back' : total < 0 ? 'You owe' : 'All square';
+      document.getElementById('gdHero').innerHTML = `
+        <div style="font-size:13px;font-weight:600;color:${heroColor};">${heroLbl}</div>
+        <div style="font-size:44px;font-weight:700;letter-spacing:-1.5px;margin:2px 0;" class="tabular">₹${Math.abs(total).toLocaleString('en-IN', { minimumFractionDigits: total % 1 !== 0 ? 2 : 0, maximumFractionDigits: 2 })}</div>
+        <div class="small muted">${breakdown ? `from ${esc(breakdown)}` : 'Nobody owes anybody'}</div>`;
+
+      document.querySelectorAll('#gdTabs button').forEach(b => b.classList.toggle('active', b.dataset.gtab === state.gdTab));
+      const box = document.getElementById('gdContent');
+
+      if (state.gdTab === 'expenses') {
+        if (!g.items || g.items.length === 0) {
+          box.innerHTML = `<div class="card" style="text-align:center;padding:30px 16px;"><div style="font-size:28px;margin-bottom:8px;">🧾</div><div style="font-weight:700;font-size:16px;">Nothing split yet</div><div class="small muted mt-2">Add the last dinner or movie you split.</div></div>`;
+        } else {
+          box.innerHTML = `<div class="card" style="padding:6px 14px;">` + g.items.map(it => {
+            const share = it.mode === 'loan' ? it.amount : (it.amount / Math.max(1, it.splitWith.length));
+            const lent = it.paidBy === 'You' ? (it.mode === 'loan' ? it.amount : it.amount - share) : -share;
+            return `
+              <div class="entry-row" data-ged-id="${it.id}">
+                <div>
+                  <div class="entry-name-line">${esc(it.title || it.category)}</div>
+                  <div class="entry-sub-line">${esc(it.paidBy)} paid ₹${it.amount} · ${it.date}</div>
+                </div>
+                <div class="entry-right">
+                  <div class="main-amt" style="color:${lent >= 0 ? 'var(--green)' : 'var(--red)'};">${lent >= 0 ? 'You lent' : 'You owe'} ₹${Math.abs(lent).toFixed(2).replace(/\.00$/, '')}</div>
+                </div>
+              </div>`;
+          }).join('') + `</div>`;
+          box.querySelectorAll('[data-ged-id]').forEach(el => el.addEventListener('click', () => openGroupExpDetail(el.dataset.gedId)));
+        }
+      } else if (state.gdTab === 'settle') {
+        const entries = Object.entries(owes).filter(([, v]) => Math.abs(v) > 0.01);
+        box.innerHTML = entries.length === 0
+          ? `<div class="card small muted" style="text-align:center;">All settled up!</div>`
+          : `<div class="settle-card">` + entries.map(([m, v]) => {
+              const isExp = expandedSettleMember === m;
+              const amtFmt = `₹${Math.abs(v).toFixed(2).replace(/\.00$/, '')}`;
+              return `
+                <div class="settle-row">
+                  <div class="flex-between" style="cursor:pointer;" data-toggle-settle="${esc(m)}">
+                    <div>
+                      <div style="font-size:16px;font-weight:700;">${esc(m)}</div>
+                      <div class="small" style="color:${v > 0 ? 'var(--green)' : 'var(--red)'};">${v > 0 ? 'owes you' : 'you owe'}</div>
+                    </div>
+                    <strong class="tabular" style="font-size:16px;">${amtFmt} ${isExp ? '⌃' : '⌄'}</strong>
+                  </div>
+                  ${isExp ? `
+                    <div class="settle-actions">
+                      <button class="btn btn-primary btn-sm" data-s-qr="${esc(m)}|${amtFmt}">My QR</button>
+                      <button class="btn btn-secondary btn-sm" data-s-rem="${esc(m)}|${amtFmt}">Remind</button>
+                      <button class="btn btn-secondary btn-sm" data-s-rec="${esc(m)}|${v}">Record</button>
+                    </div>` : ''}
+                </div>`;
+            }).join('') + `</div>
+            <div class="card flex-between" style="padding:14px 16px;">
+              <div><div style="font-size:15px;font-weight:700;">Simplify debts</div><div class="small muted">Fewer payments, same totals</div></div>
+              <button class="switch ${state.simplifyDebts ? 'on' : ''}" id="btnToggleSimplify"></button>
+            </div>`;
+
+        box.querySelectorAll('[data-toggle-settle]').forEach(el => el.addEventListener('click', () => { expandedSettleMember = el.dataset.toggleSettle; renderGroupDetail(); }));
+        box.querySelectorAll('[data-s-qr]').forEach(b => b.addEventListener('click', () => {
+          const [name, amt] = b.dataset.sQr.split('|');
+          document.getElementById('upiSubText').textContent = `Add your UPI ID and ${name} can scan a QR to pay you ${amt}.`;
+          document.getElementById('upiIdInput').value = state.upiId || '';
+          openModal('modalUpiQr');
+        }));
+        box.querySelectorAll('[data-s-rem]').forEach(b => b.addEventListener('click', () => {
+          const [name, amt] = b.dataset.sRem.split('|');
+          const msg = `Hey ${name}, friendly reminder for ${amt} from ${g.name}!`;
+          if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => {});
+          showToast(`Copied reminder for ${name}`);
+        }));
+        box.querySelectorAll('[data-s-rec]').forEach(b => b.addEventListener('click', () => {
+          const [name, val] = b.dataset.sRec.split('|');
+          const v = parseFloat(val);
+          g.items.push({ id: uid(), mode: 'loan', title: 'Settled payment', category: 'Settlement', amount: Math.abs(v), paidBy: v > 0 ? name : 'You', splitWith: [v > 0 ? 'You' : name], date: 'Today' });
+          saveState(); renderGroupDetail(); renderPeople(); showToast(`Recorded payment with ${name}`);
+        }));
+        const ts = document.getElementById('btnToggleSimplify');
+        if (ts) ts.addEventListener('click', () => { state.simplifyDebts = !state.simplifyDebts; saveState(); renderGroupDetail(); });
+      } else {
+        const totalSpent = (g.items || []).reduce((s, x) => s + Number(x.amount), 0);
+        const myShare = (g.items || []).reduce((s, x) => s + (x.splitWith.includes('You') ? (x.mode === 'loan' ? x.amount : x.amount / x.splitWith.length) : 0), 0);
+        const myPaid = (g.items || []).reduce((s, x) => s + (x.paidBy === 'You' ? Number(x.amount) : 0), 0);
+        const byCat = {};
+        (g.items || []).forEach(x => byCat[x.category] = (byCat[x.category] || 0) + Number(x.amount));
+        box.innerHTML = `
+          <div class="card" style="padding:16px;">
+            <div class="row-2" style="margin-bottom:14px;">
+              <div><div class="small muted">Group spent</div><div style="font-size:24px;font-weight:700;" class="tabular">₹${totalSpent.toLocaleString('en-IN')}</div><div class="small muted">${g.items.length} expense(s)</div></div>
+              <div><div class="small muted">Your share</div><div style="font-size:24px;font-weight:700;" class="tabular">₹${Math.round(myShare).toLocaleString('en-IN')}</div><div class="small muted">You paid ₹${myPaid.toLocaleString('en-IN')}</div></div>
+            </div>
+            ${Object.entries(byCat).map(([cat, amt]) => {
+              const pct = totalSpent > 0 ? Math.round((amt / totalSpent) * 100) : 0;
+              return `<div style="margin-top:10px;"><div class="flex-between"><span style="font-weight:600;font-size:14px;">${esc(cat)}</span><strong class="tabular">₹${amt} (${pct}%)</strong></div><div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div></div>`;
+            }).join('')}
+          </div>`;
+      }
+    }
+
+    function openGroupExpDetail(itemId) {
+      const g = state.groups.find(x => x.id === activeGroupId);
+      const it = g?.items.find(x => x.id === itemId);
+      if (!it) return;
+      const each = it.mode === 'loan' ? it.amount : (it.amount / it.splitWith.length);
+      const lent = it.paidBy === 'You' ? (it.mode === 'loan' ? it.amount : it.amount - each) : -each;
+      document.getElementById('gedCat').textContent = it.category || 'Expense';
+      document.getElementById('gedBody').innerHTML = `
+        <div class="small muted">${esc(it.paidBy)} paid ₹${it.amount}, ${it.date}</div>
+        <div style="font-size:14px;font-weight:600;color:${lent >= 0 ? 'var(--green)' : 'var(--red)'};margin-top:10px;">${lent >= 0 ? 'You lent' : 'You owe'}</div>
+        <div style="font-size:38px;font-weight:700;margin-bottom:14px;" class="tabular">₹${Math.abs(lent).toFixed(2).replace(/\.00$/, '')}</div>
+        <div class="small muted mb-2">Split equally, ₹${each.toFixed(2).replace(/\.00$/, '')} each · ${it.splitWith.join(', ')}</div>
+        <button class="btn btn-danger btn-block mt-3" id="btnDelGed">Delete expense</button>`;
+      document.getElementById('btnDelGed').addEventListener('click', () => {
+        g.items = g.items.filter(x => x.id !== itemId);
+        saveState(); closeModal('modalGroupExpDetail'); renderGroupDetail(); renderPeople(); showToast('Deleted');
+      });
+      openModal('modalGroupExpDetail');
+    }
+
+    function openPersonDetail(pid) { activePersonId = pid; renderPersonDetail(); openModal('modalPerson'); }
+    function renderPersonDetail() {
+      const p = state.people.find(x => x.id === activePersonId); if (!p) return;
+      const s = personStats(p.id);
+      document.getElementById('pdName').innerHTML = `${esc(p.name)}${p.verified ? BLUE_TICK : ''}`;
+      document.getElementById('pdSub').textContent = p.verified ? 'Verified · new entries stay grey until confirmed' : 'Private note · auto-calculated';
+      const txs = state.debts.filter(d => d.personId === p.id).sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id));
+      document.getElementById('pdBody').innerHTML = `
+        <div class="card" style="padding:14px 16px;">
+          <div class="flex-between">
+            <div><div class="small muted">Confirmed balance</div><div style="font-size:26px;font-weight:700;color:${s.confirmed < 0 ? 'var(--red)' : 'var(--text)'};" class="tabular">${s.confirmed >= 0 ? fmtINR(s.confirmed) : `You owe ${fmtINR(Math.abs(s.confirmed))}`}</div></div>
+            ${s.pending !== 0 ? `<div style="text-align:right;"><div class="small muted">Pending</div><div style="font-size:18px;font-weight:700;color:var(--text-grey-pending);" class="tabular">+${fmtINR(Math.abs(s.pending))}</div></div>` : ''}
+          </div>
+        </div>
+        <div class="thread">${txs.map(d => {
+          const isGave = d.dir === 'they_owe' || d.dir === 'i_returned';
+          const isPend = d.verifiedStatus === 'pending';
+          return `<div class="bubble ${isGave ? 'gave' : 'got'} ${isPend ? 'pending' : ''}">
+            <div class="bubble-amt">${fmtINR(d.amount)}</div>
+            <div style="font-size:13px;">${esc(d.note || (isGave ? 'You gave' : 'You got'))}</div>
+            <div class="bubble-meta"><span>${d.date} · ${esc(d.method)}</span><span>${isPend ? 'Pending verification' : 'Confirmed'}</span></div>
+            ${isPend ? `<div style="display:flex;gap:6px;margin-top:8px;"><button class="btn btn-primary btn-sm" data-vok="${d.id}">Verify ✓</button><button class="btn btn-danger btn-sm" data-vrm="${d.id}">Remove</button></div>` : ''}
+          </div>`;
+        }).join('')}</div>`;
+      document.querySelectorAll('[data-vok]').forEach(b => b.addEventListener('click', () => {
+        const d = state.debts.find(x => x.id === b.dataset.vok); if (d) { d.verifiedStatus = 'confirmed'; saveState(); renderAll(); showToast('Verified! Home balance updated.'); }
+      }));
+      document.querySelectorAll('[data-vrm]').forEach(b => b.addEventListener('click', () => {
+        state.debts = state.debts.filter(x => x.id !== b.dataset.vrm); saveState(); renderAll();
+      }));
+    }
+
+    function computeEmiSchedule(principal, annualRate, tenure, firstDate) {
+      const P = Math.max(0, Number(principal) || 0), n = Math.max(1, parseInt(tenure, 10) || 1), r = (Math.max(0, Number(annualRate) || 0) / 12) / 100;
+      const emi = Math.round(r === 0 ? P / n : (P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1));
+      let bal = P; const rows = []; const [fy, fm, fd] = (firstDate || todayISO(0)).split('-').map(Number);
+      for (let i = 1; i <= n; i++) {
+        const dt = new Date(fy, fm - 1 + (i - 1), fd);
+        const date = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+        const interest = Math.round(bal * r);
+        const princ = i === n ? Math.round(bal) : (emi - interest);
+        bal = i === n ? 0 : Math.max(0, Math.round(bal - princ));
+        rows.push({ idx: i, date, emi: i === n ? princ + interest : emi, principal: princ, interest, balance: bal });
+      }
+      return { emi, rows, payoffDate: rows[rows.length - 1]?.date || '' };
+    }
+
+    function renderBills() {
+      const isSubs = state.billsTab === 'subs';
+      document.querySelectorAll('#billsSeg button').forEach(b => b.classList.toggle('active', b.dataset.btab === state.billsTab));
+      const sumBox = document.getElementById('billsSummaryBox'), listArea = document.getElementById('billsListArea');
+      if (isSubs) {
+        const mo = state.subscriptions.reduce((a, s) => a + (s.cycle === 'yearly' ? s.amount / 12 : s.cycle === 'quarterly' ? s.amount / 3 : Number(s.amount)), 0);
+        sumBox.innerHTML = `<div class="flex-between"><div><div class="small muted">Monthly recurring</div><strong style="font-size:22px;">${fmtINR(Math.round(mo))}</strong></div><span class="small muted">${state.subscriptions.length} active</span></div>`;
+        listArea.innerHTML = state.subscriptions.map(s => `<div class="card" style="padding:14px;"><div class="flex-between"><div><div style="font-weight:700;">${esc(s.name)}</div><div class="small muted">${esc(s.cycle)} · Due ${s.nextDue}</div></div><strong>${fmtINR(s.amount)}</strong></div><div style="display:flex;gap:8px;margin-top:10px;"><button class="btn btn-primary btn-sm" data-pay-sub="${s.id}">Mark paid</button><button class="btn btn-danger btn-sm" data-del-sub="${s.id}">Delete</button></div></div>`).join('');
+        listArea.querySelectorAll('[data-pay-sub]').forEach(b => b.addEventListener('click', () => {
+          const s = state.subscriptions.find(x => x.id === b.dataset.paySub); if (!s) return;
+          const prev = s.nextDue, eid = uid();
+          state.expenses.push({ id: eid, amount: Number(s.amount), date: todayISO(0), categoryId: 'subscriptions', note: `${s.name}`, method: 'UPI' });
+          const dt = new Date(s.nextDue + 'T00:00:00'); dt.setMonth(dt.getMonth() + (s.cycle === 'yearly' ? 12 : s.cycle === 'quarterly' ? 3 : 1));
+          s.nextDue = dt.toISOString().slice(0, 10); saveState(); renderAll();
+          showToast(`Paid ${s.name}`, () => { state.expenses = state.expenses.filter(e => e.id !== eid); s.nextDue = prev; saveState(); renderAll(); });
+        }));
+        listArea.querySelectorAll('[data-del-sub]').forEach(b => b.addEventListener('click', () => { state.subscriptions = state.subscriptions.filter(x => x.id !== b.dataset.delSub); saveState(); renderAll(); }));
+      } else {
+        const out = state.loans.reduce((sum, l) => sum + computeEmiSchedule(l.principal, l.rate, l.tenure, l.firstEmiDate).rows.slice(l.paidCount).reduce((a, r) => a + r.principal, 0), 0);
+        sumBox.innerHTML = `<div class="flex-between"><div><div class="small muted">Remaining principal</div><strong style="font-size:22px;">${fmtINR(out)}</strong></div><span class="small muted">${state.loans.length} loan(s)</span></div>`;
+        listArea.innerHTML = state.loans.map(l => {
+          const sch = computeEmiSchedule(l.principal, l.rate, l.tenure, l.firstEmiDate), next = sch.rows[l.paidCount];
+          return `<div class="card" style="padding:14px;"><div class="flex-between"><div><div style="font-weight:700;">${esc(l.name)}</div><div class="small muted">${l.paidCount}/${l.tenure} paid · ${l.rate}% p.a.</div></div><strong>${next ? fmtINR(next.emi) : 'Paid'}</strong></div>${next ? `<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn btn-primary btn-sm" data-pay-emi="${l.id}">Mark EMI #${next.idx} paid</button><button class="btn btn-danger btn-sm" data-del-emi="${l.id}">Delete</button></div>` : ''}</div>`;
+        }).join('');
+        listArea.querySelectorAll('[data-pay-emi]').forEach(b => b.addEventListener('click', () => {
+          const l = state.loans.find(x => x.id === b.dataset.payEmi); if (!l) return;
+          const next = computeEmiSchedule(l.principal, l.rate, l.tenure, l.firstEmiDate).rows[l.paidCount]; if (!next) return;
+          const eid = uid(); state.expenses.push({ id: eid, amount: next.emi, date: todayISO(0), categoryId: 'emi', note: `${l.name} EMI #${next.idx}`, method: 'Bank' });
+          l.paidCount++; saveState(); renderAll();
+          showToast(`Paid EMI #${next.idx}`, () => { state.expenses = state.expenses.filter(e => e.id !== eid); l.paidCount--; saveState(); renderAll(); });
+        }));
+        listArea.querySelectorAll('[data-del-emi]').forEach(b => b.addEventListener('click', () => { state.loans = state.loans.filter(x => x.id !== b.dataset.delEmi); saveState(); renderAll(); }));
+      }
+    }
+
+    function renderSpending() {
+      const pre = state.viewYear + '-' + String(state.viewMonth + 1).padStart(2, '0') + '-';
+      const exps = state.expenses.filter(e => e.date && e.date.startsWith(pre));
+      const total = exps.reduce((s, e) => s + Number(e.amount), 0);
+      document.getElementById('spendMonthLabel').textContent = `Spent in ${monthName(state.viewMonth)}`;
+      document.getElementById('spendTotalVal').textContent = fmtINR(total);
+      document.getElementById('spendCountSub').textContent = `${exps.length} entries`;
+      const byCat = {}; exps.forEach(e => byCat[e.categoryId] = (byCat[e.categoryId] || 0) + Number(e.amount));
+      const sorted = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+      document.getElementById('spendCatRows').innerHTML = sorted.map(([cid, amt]) => `<div class="entry-row"><div class="entry-name-line"><span style="width:9px;height:9px;border-radius:50%;background:${getCat(cid).color};display:inline-block;"></span>${getCat(cid).name}</div><div class="entry-right"><div class="main-amt">${fmtINR(amt)}</div><div class="entry-sub-line">${total > 0 ? Math.round((amt/total)*100) : 0}%</div></div></div>`).join('');
+
+      const tCtx = document.getElementById('spendTrendChart').getContext('2d');
+      if (trendChart) trendChart.destroy();
+      const wks = [0, 0, 0, 0]; exps.forEach(e => { const d = parseInt(e.date.split('-')[2], 10); wks[d<=7?0:d<=14?1:d<=21?2:3] += Number(e.amount); });
+      trendChart = new Chart(tCtx, { type: 'line', data: { labels: ['W1','W2','W3','W4'], datasets: [{ data: wks, borderColor: '#fff', backgroundColor: 'rgba(255,255,255,0.1)', fill: true, tension: 0.35, borderWidth: 2 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#8e8e93' }, grid: { display: false } }, y: { ticks: { color: '#8e8e93', callback: v => '₹'+v }, grid: { color: 'rgba(255,255,255,0.06)' }, beginAtZero: true } } } });
+
+      const dCtx = document.getElementById('spendDonutChart').getContext('2d');
+      if (donutChart) donutChart.destroy();
+      donutChart = new Chart(dCtx, { type: 'doughnut', data: { labels: sorted.map(([c]) => getCat(c).name), datasets: [{ data: sorted.map(([,v]) => v), backgroundColor: sorted.map(([c]) => getCat(c).color), borderWidth: 0 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '66%', plugins: { legend: { position: 'right', labels: { color: '#8e8e93', boxWidth: 10, padding: 10 } } } } });
+    }
+
+    function evalExpr(expr) {
+      const c = String(expr || '0').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/[^0-9+\-*/.]/g, '').replace(/[+\-*/.]+$/, '');
+      if (!c) return 0; try { const r = Function('"use strict"; return (' + c + ')')(); return Number.isFinite(r) ? Math.round(r * 100) / 100 : 0; } catch (e) { return 0; }
+    }
+
+    function openAddModal(mode = 'expense', presetPid = null) {
+      addMode = mode; addExpr = '0'; addCatId = 'food';
+      document.getElementById('addNoteInput').value = ''; document.getElementById('addDateInput').value = todayISO(0);
+      document.getElementById('addPersonSelect').innerHTML = `<option value="">Select person</option>` + state.people.map(p => `<option value="${p.id}">${esc(p.name)}${p.verified?' ✓':''}</option>`).join('');
+      if (presetPid) document.getElementById('addPersonSelect').value = presetPid;
+      document.getElementById('addCatChips').innerHTML = CATS.map(c => `<button type="button" class="chip ${c.id===addCatId?'active':''}" data-acat="${c.id}">${c.name}</button>`).join('');
+      document.querySelectorAll('[data-acat]').forEach(b => b.addEventListener('click', () => { addCatId = b.dataset.acat; document.querySelectorAll('[data-acat]').forEach(x => x.classList.toggle('active', x===b)); }));
+      syncAddUI(); openModal('modalAdd');
+    }
+    function syncAddUI() {
+      document.querySelectorAll('#addModeSeg button').forEach(b => b.classList.toggle('active', b.dataset.mode === addMode));
+      const isDebt = addMode !== 'expense';
+      document.getElementById('addPersonWrap').classList.toggle('hidden', !isDebt);
+      document.getElementById('addCatWrap').classList.toggle('hidden', isDebt);
+      const hint = document.getElementById('addHint'); hint.classList.toggle('hidden', !isDebt);
+      const p = state.people.find(x => x.id === document.getElementById('addPersonSelect').value);
+      if (isDebt) { hint.className = p?.verified ? 'add-hint verified' : 'add-hint local'; hint.textContent = p?.verified ? `Awaits ${p.name}'s confirmation (grey)` : 'Private note · updates immediately'; }
+      const amt = evalExpr(addExpr);
+      document.getElementById('addAmountBig').textContent = '₹' + addExpr;
+      document.getElementById('addExprPreview').textContent = /[+\-×÷]/.test(addExpr) ? `= ${fmtINR(amt, false)}` : '';
+      document.getElementById('btnSaveAdd').disabled = !(amt > 0 && (!isDebt || !!p));
+    }
+
+    function openGroupTxModal() {
+      const g = state.groups.find(x => x.id === activeGroupId); if (!g) return;
+      gtMode = 'expense'; gtExpr = '0'; gtSelected = [...g.members];
+      document.getElementById('gtTitleInput').value = '';
+      document.getElementById('gtPaidBy').innerHTML = g.members.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+      syncGroupTxUI(); openModal('modalGroupTx');
+    }
+    function syncGroupTxUI() {
+      const g = state.groups.find(x => x.id === activeGroupId); if (!g) return;
+      document.querySelectorAll('#gtModeSeg button').forEach(b => b.classList.toggle('active', b.dataset.gtmode === gtMode));
+      document.getElementById('gtSplitLabel').textContent = gtMode === 'loan' ? 'Lent by' : 'Paid by';
+      document.getElementById('gtSplitRight').textContent = gtMode === 'loan' ? 'lent money to' : 'split equally';
+      document.getElementById('btnSaveGroupTx').textContent = gtMode === 'loan' ? 'Record loan' : 'Add expense';
+      document.getElementById('gtAmtBig').textContent = '₹' + gtExpr;
+      document.getElementById('gtExprPreview').textContent = /[+\-×÷]/.test(gtExpr) ? `= ₹${evalExpr(gtExpr)}` : '';
+      document.getElementById('gtMembersRow').innerHTML = g.members.map(m => `<div class="member-chip ${gtSelected.includes(m)?'selected':''}" data-gt-m="${esc(m)}"><div class="member-avatar">${esc(m[0])}</div><span>${esc(m)}</span></div>`).join('');
+      document.querySelectorAll('[data-gt-m]').forEach(el => el.addEventListener('click', () => {
+        const m = el.dataset.gtM;
+        if (gtMode === 'loan') gtSelected = [m];
+        else gtSelected = gtSelected.includes(m) ? gtSelected.filter(x => x !== m) : [...gtSelected, m];
+        syncGroupTxUI();
+      }));
+    }
+
+    function renderNgMembers() {
+      document.getElementById('ngMembersRow').innerHTML = ngMembers.map(m => `<div class="member-chip"><div class="member-avatar">${esc(m[0])}</div>${m!=='You'?`<button class="member-rm" data-ng-rm="${esc(m)}">×</button>`:''}<span>${esc(m)}</span></div>`).join('');
+      document.querySelectorAll('[data-ng-rm]').forEach(b => b.addEventListener('click', () => { ngMembers = ngMembers.filter(x => x !== b.dataset.ngRm); renderNgMembers(); }));
+    }
+
+    function init() {
+      document.querySelectorAll('.nav-item[data-tab]').forEach(btn => btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + btn.dataset.tab));
+        if (btn.dataset.tab === 'spending') renderSpending();
+      }));
+      const shift = d => { const dt = new Date(state.viewYear, state.viewMonth + d, 1); state.viewYear = dt.getFullYear(); state.viewMonth = dt.getMonth(); saveState(); renderAll(); };
+      ['homePrevMonth','spendPrevMonth'].forEach(id => document.getElementById(id).addEventListener('click', () => shift(-1)));
+      ['homeNextMonth','spendNextMonth'].forEach(id => document.getElementById(id).addEventListener('click', () => shift(1)));
+      document.getElementById('btnTogglePrivacy').addEventListener('click', () => { state.hideAmounts = !state.hideAmounts; saveState(); renderAll(); });
+      document.getElementById('btnOpenSettings').addEventListener('click', () => openModal('modalSettings'));
+      document.getElementById('btnOpenAdd').addEventListener('click', () => openAddModal('expense'));
+      document.getElementById('btnHomeOpenGroups').addEventListener('click', () => { document.querySelector('.nav-item[data-tab="people"]').click(); });
+
+      // Main add modal
+      document.querySelectorAll('#addModeSeg button').forEach(b => b.addEventListener('click', () => { addMode = b.dataset.mode; syncAddUI(); }));
+      document.getElementById('addPersonSelect').addEventListener('change', syncAddUI);
+      document.querySelectorAll('#addKeypad .key-btn').forEach(b => b.addEventListener('click', () => {
+        const k = b.dataset.key;
+        if (k==='back') addExpr = addExpr.length<=1?'0':addExpr.slice(0,-1);
+        else if (['+','-','×','÷'].includes(k)) addExpr = /[+\-×÷]$/.test(addExpr)?addExpr.slice(0,-1)+k:addExpr+k;
+        else if (k==='.') { if (!addExpr.split(/[+\-×÷]/).pop().includes('.')) addExpr+='.'; }
+        else addExpr = addExpr==='0'?k:addExpr+k;
+        syncAddUI();
+      }));
+      document.getElementById('btnSaveAdd').addEventListener('click', () => {
+        const amt = evalExpr(addExpr), date = document.getElementById('addDateInput').value || todayISO(0), note = document.getElementById('addNoteInput').value.trim(), method = document.getElementById('addMethodSelect').value;
+        if (addMode === 'expense') { state.expenses.push({ id: uid(), amount: amt, date, categoryId: addCatId, note, method }); saveState(); closeModal('modalAdd'); renderAll(); showToast(`Saved ₹${amt}`); }
+        else {
+          const p = state.people.find(x => x.id === document.getElementById('addPersonSelect').value); if (!p) return;
+          state.debts.push({ id: uid(), personId: p.id, dir: addMode, amount: amt, date, note, method, verifiedStatus: p.verified ? 'pending' : 'confirmed' });
+          saveState(); closeModal('modalAdd'); renderAll();
+          if (p.verified) launchPlane(`Sent to ${p.name} (pending verification)`); else showToast(`Updated ${p.name}`);
+        }
+      });
+
+      // People CRUD
+      document.querySelectorAll('#peopleFilterChips .chip').forEach(b => b.addEventListener('click', () => { state.peopleFilter = b.dataset.pfilter; document.querySelectorAll('#peopleFilterChips .chip').forEach(c => c.classList.toggle('active', c===b)); renderPeople(); }));
+      let npV = false; document.getElementById('npVerifiedToggle').addEventListener('click', e => { npV = !npV; e.currentTarget.classList.toggle('on', npV); });
+      document.getElementById('btnOpenNewPerson').addEventListener('click', () => openModal('modalNewPerson'));
+      document.getElementById('btnAddPersonInline').addEventListener('click', () => openModal('modalNewPerson'));
+      document.getElementById('btnSavePerson').addEventListener('click', () => { const n = document.getElementById('npName').value.trim(); if (!n) return; state.people.push({ id: uid(), name: n, verified: npV }); saveState(); document.getElementById('npName').value=''; npV=false; document.getElementById('npVerifiedToggle').classList.remove('on'); closeModal('modalNewPerson'); renderAll(); });
+      document.getElementById('btnDelPerson').addEventListener('click', () => { state.people = state.people.filter(x => x.id !== activePersonId); state.debts = state.debts.filter(d => d.personId !== activePersonId); activePersonId=null; saveState(); closeModal('modalPerson'); renderAll(); });
+      document.getElementById('pdBtnAdd').addEventListener('click', () => openAddModal('they_owe', activePersonId));
+      document.getElementById('pdBtnReturn').addEventListener('click', () => openModal('modalReturn'));
+      document.getElementById('btnSaveReturn').addEventListener('click', () => { const amt = Number(document.getElementById('retAmount').value)||0; const p = state.people.find(x=>x.id===activePersonId); if (!p||amt<=0) return; state.debts.push({ id: uid(), personId: p.id, dir: document.getElementById('retDir').value, amount: amt, date: todayISO(0), note: document.getElementById('retNote').value||'Return', method:'UPI', verifiedStatus: p.verified?'pending':'confirmed' }); saveState(); closeModal('modalReturn'); renderAll(); });
+
+      // Groups CRUD
+      document.getElementById('btnOpenNewGroup').addEventListener('click', () => { ngType='Friends'; ngMembers=['You','Sajan','Vikas']; document.getElementById('ngName').value=''; document.getElementById('ngCoupleOpts').classList.add('hidden'); renderNgMembers(); openModal('modalNewGroup'); });
+      document.querySelectorAll('#ngTypeGrid .gtype-item').forEach(b => b.addEventListener('click', () => { ngType = b.dataset.gtype; document.querySelectorAll('#ngTypeGrid .gtype-item').forEach(x=>x.classList.toggle('active',x===b)); document.getElementById('ngCoupleOpts').classList.toggle('hidden', ngType!=='Couple'); }));
+      document.getElementById('btnNgAddMember').addEventListener('click', () => { const m = document.getElementById('ngMemberInput').value.trim(); if (!m || ngMembers.includes(m)) return; ngMembers.push(m); document.getElementById('ngMemberInput').value=''; renderNgMembers(); });
+      document.getElementById('btnStartGroup').addEventListener('click', () => {
+        const name = document.getElementById('ngName').value.trim() || `${ngType} group`;
+        const iconMap = { Flatmates:'🧾', Friends:'☕', Trip:'🎫', Couple:'🎟️' };
+        const g = { id: uid(), name, type: ngType, icon: iconMap[ngType]||'☕', members: [...ngMembers], items: [] };
+        state.groups.unshift(g); saveState(); closeModal('modalNewGroup'); renderPeople(); openGroupDetail(g.id);
+      });
+      document.querySelectorAll('#gdTabs button').forEach(b => b.addEventListener('click', () => { state.gdTab = b.dataset.gtab; renderGroupDetail(); }));
+      document.getElementById('btnDelGroup').addEventListener('click', () => { state.groups = state.groups.filter(x=>x.id!==activeGroupId); activeGroupId=null; saveState(); closeModal('modalGroupDetail'); renderPeople(); });
+      document.getElementById('btnGdAddExp').addEventListener('click', openGroupTxModal);
+
+      // Group Add Expense / Loan Keypad
+      document.querySelectorAll('#gtModeSeg button').forEach(b => b.addEventListener('click', () => { gtMode = b.dataset.gtmode; const g = state.groups.find(x=>x.id===activeGroupId); gtSelected = gtMode==='loan' ? [g?.members[1]||'You'] : [...(g?.members||[])]; syncGroupTxUI(); }));
+      document.querySelectorAll('#gtKeypad .key-btn').forEach(b => b.addEventListener('click', () => {
+        const k = b.dataset.key;
+        if (k==='back') gtExpr = gtExpr.length<=1?'0':gtExpr.slice(0,-1);
+        else if (['+','-','×','÷'].includes(k)) gtExpr = /[+\-×÷]$/.test(gtExpr)?gtExpr.slice(0,-1)+k:gtExpr+k;
+        else if (k==='.') { if (!gtExpr.split(/[+\-×÷]/).pop().includes('.')) gtExpr+='.'; }
+        else gtExpr = gtExpr==='0'?k:gtExpr+k;
+        syncGroupTxUI();
+      }));
+      document.getElementById('btnSaveGroupTx').addEventListener('click', () => {
+        const g = state.groups.find(x=>x.id===activeGroupId); const amt = evalExpr(gtExpr);
+        if (!g || amt<=0 || gtSelected.length===0) { showToast('Enter an amount & select member(s)'); return; }
+        g.items.unshift({ id: uid(), mode: gtMode, title: document.getElementById('gtTitleInput').value.trim() || (gtMode==='loan'?'Loan':document.getElementById('gtCatSelect').value), category: document.getElementById('gtCatSelect').value, amount: amt, paidBy: document.getElementById('gtPaidBy').value, splitWith: [...gtSelected], date: 'Today' });
+        saveState(); closeModal('modalGroupTx'); renderGroupDetail(); renderPeople(); showToast(gtMode==='loan'?'Loan recorded':'Expense split!');
+      });
+
+      // UPI ID
+      document.getElementById('btnSaveUpi').addEventListener('click', () => { state.upiId = document.getElementById('upiIdInput').value.trim(); saveState(); closeModal('modalUpiQr'); showToast(state.upiId ? 'UPI ID saved' : 'Cleared'); });
+      document.getElementById('btnRemoveUpi').addEventListener('click', () => { state.upiId = ''; document.getElementById('upiIdInput').value=''; saveState(); closeModal('modalUpiQr'); showToast('UPI ID removed'); });
+
+      // Bills
+      document.querySelectorAll('#billsSeg button').forEach(b => b.addEventListener('click', () => { state.billsTab = b.dataset.btab; renderBills(); }));
+      document.getElementById('btnAddBillCtx').addEventListener('click', () => { if (state.billsTab==='subs') { document.getElementById('subDue').value=todayISO(30); openModal('modalNewSub'); } else { document.getElementById('emiFirstDate').value=todayISO(7); openModal('modalNewEmi'); } });
+      document.getElementById('btnSaveSub').addEventListener('click', () => { const n = document.getElementById('subName').value.trim(), a = Number(document.getElementById('subAmount').value)||0; if (!n||a<=0) return; state.subscriptions.push({ id: uid(), name: n, amount: a, cycle: document.getElementById('subCycle').value, nextDue: document.getElementById('subDue').value||todayISO(30), paused: false }); saveState(); closeModal('modalNewSub'); renderAll(); });
+      document.getElementById('btnSaveEmi').addEventListener('click', () => { const n = document.getElementById('emiName').value.trim(), p = Number(document.getElementById('emiPrincipal').value)||0; if (!n||p<=0) return; state.loans.push({ id: uid(), name: n, principal: p, rate: Number(document.getElementById('emiRate').value)||0, tenure: Math.max(1,parseInt(document.getElementById('emiTenure').value,10)||1), firstEmiDate: document.getElementById('emiFirstDate').value||todayISO(7), paidCount: 0 }); saveState(); closeModal('modalNewEmi'); renderAll(); });
+
+      // Settings
+      document.getElementById('setUsernameInput').addEventListener('input', e => { state.username = e.target.value; saveState(); document.getElementById('topUsername').textContent = state.username || 'Anuj'; });
+      document.getElementById('toggleHideAmt').addEventListener('click', () => { state.hideAmounts = !state.hideAmounts; saveState(); renderAll(); });
+      document.getElementById('toggleReduced').addEventListener('click', () => { state.reducedMotion = !state.reducedMotion; saveState(); renderAll(); });
+      document.getElementById('btnFlipTest').addEventListener('click', () => {
+        state.debts.push({ id: uid(), personId: 'p_priya', dir: 'i_owe', amount: 6000, date: todayISO(0), note: 'Test debt (turns Home red!)', method: 'UPI', verifiedStatus: 'confirmed' });
+        saveState(); closeModal('modalSettings'); renderAll(); showToast('Added ₹6,000 debt — Home turned red!');
+      });
+      document.getElementById('btnTestSpin').addEventListener('click', () => { closeModal('modalSettings'); prevHeroNum = 0; renderHome(); });
+      document.getElementById('btnResetDemo').addEventListener('click', () => { state = makeSeed(); saveState(); closeModal('modalSettings'); renderAll(); showToast('Demo restored'); });
+      document.getElementById('toastUndoBtn').addEventListener('click', () => { if (undoFn) { const f = undoFn; undoFn = null; f(); } });
+      document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.close)));
+      document.querySelectorAll('.modal-backdrop').forEach(bd => bd.addEventListener('click', e => { if (e.target === bd) bd.classList.remove('open'); }));
+    }
+
+    init();
+    renderAll();
+  </script>
+</body>
+</html>

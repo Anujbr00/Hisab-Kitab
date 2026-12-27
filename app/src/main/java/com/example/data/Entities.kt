@@ -1,0 +1,234 @@
+package com.example.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import com.example.ui.theme.CatEmi
+import com.example.ui.theme.CatFood
+import com.example.ui.theme.CatGroceries
+import com.example.ui.theme.CatOther
+import com.example.ui.theme.CatRent
+import com.example.ui.theme.CatShopping
+import com.example.ui.theme.CatSubscriptions
+import com.example.ui.theme.CatTransport
+import androidx.compose.ui.graphics.Color
+
+enum class AppThemeMode(val label: String) {
+    AUTO("Auto"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
+
+enum class MainTab {
+    HOME, BILLS, PEOPLE, SPENDING
+}
+
+enum class BillsTab {
+    SUBS, EMIS
+}
+
+enum class PeopleFilter(val label: String) {
+    ALL("All"),
+    GET("They owe me"),
+    OWE("I owe them")
+}
+
+enum class GroupDetailTab(val label: String) {
+    EXPENSES("Expenses"),
+    SETTLE("Settle up"),
+    TOTALS("Totals")
+}
+
+enum class AddMode(val label: String) {
+    EXPENSE("Expense"),
+    THEY_OWE("They owe me"),
+    I_OWE("I owe them")
+}
+
+data class ExpenseCategory(
+    val id: String,
+    val name: String,
+    val color: Color
+)
+
+val DefaultCategories: List<ExpenseCategory> = listOf(
+    ExpenseCategory("food", "Food", CatFood),
+    ExpenseCategory("groceries", "Groceries", CatGroceries),
+    ExpenseCategory("transport", "Transport", CatTransport),
+    ExpenseCategory("rent", "Rent", CatRent),
+    ExpenseCategory("subscriptions", "Subscriptions", CatSubscriptions),
+    ExpenseCategory("emi", "EMI Loans", CatEmi),
+    ExpenseCategory("shopping", "Shopping", CatShopping),
+    ExpenseCategory("other", "Other", CatOther)
+)
+
+fun categoryById(id: String): ExpenseCategory =
+    DefaultCategories.find { it.id == id } ?: DefaultCategories.last()
+
+val GroupTypes = listOf(
+    "Flatmates" to "🧾",
+    "Friends" to "☕",
+    "Trip" to "🎫",
+    "Couple" to "🎟️"
+)
+
+val GroupCategories = listOf(
+    "Food and drinks",
+    "Transport",
+    "Rent",
+    "Shopping",
+    "Settlement",
+    "Other"
+)
+
+val PaymentMethods = listOf("UPI", "Cash", "Bank", "Card")
+
+@Entity(tableName = "people")
+data class PersonEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val verified: Boolean = false,
+    /** Preset avatar id for non-app users (e.g., "male_01", "female_01"), or "" for initials */
+    val avatarPreset: String = "",
+    /** App-internal photo path picked by user for non-app users, or "" */
+    val avatarPhotoPath: String = "",
+    /** Synced profile picture / avatar preset key for verified app users */
+    val profileAvatarKey: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "local_accounts")
+data class LocalAccountEntity(
+    /** Normalized lowercase email address */
+    @PrimaryKey val email: String,
+    val displayName: String,
+    val passwordHash: String,
+    val passwordSalt: String,
+    val hashAlgorithm: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "debts")
+data class DebtEntity(
+    @PrimaryKey val id: String,
+    val personId: String,
+    /** "they_owe", "i_owe", "they_returned", "i_returned" */
+    val dir: String,
+    val amount: Double,
+    /** ISO yyyy-MM-dd */
+    val date: String,
+    val note: String,
+    val method: String = "UPI",
+    /** "confirmed" or "pending" */
+    val verifiedStatus: String = "confirmed",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "expenses")
+data class ExpenseEntity(
+    @PrimaryKey val id: String,
+    val amount: Double,
+    /** ISO yyyy-MM-dd */
+    val date: String,
+    val categoryId: String,
+    val note: String,
+    val method: String = "UPI",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "subscriptions")
+data class SubscriptionEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val amount: Double,
+    /** "monthly", "quarterly", "yearly" */
+    val cycle: String,
+    /** ISO yyyy-MM-dd */
+    val nextDue: String,
+    val paused: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "loans")
+data class LoanEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val principal: Double,
+    val rate: Double,
+    val tenure: Int,
+    /** ISO yyyy-MM-dd */
+    val firstEmiDate: String,
+    val paidCount: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "split_groups")
+data class GroupEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val type: String,
+    val icon: String,
+    /** Comma-delimited member names stored cleanly without requiring a converter */
+    val membersCsv: String,
+    val splitPreference: String = "Half each",
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    val members: List<String>
+        get() = membersCsv.split("||").filter { it.isNotBlank() }
+}
+
+@Entity(tableName = "group_items")
+data class GroupItemEntity(
+    @PrimaryKey val id: String,
+    val groupId: String,
+    /** "expense" or "loan" */
+    val mode: String,
+    val title: String,
+    val category: String,
+    val amount: Double,
+    val paidBy: String,
+    /** "||"-delimited member names */
+    val splitWithCsv: String,
+    val dateLabel: String,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    val splitWith: List<String>
+        get() = splitWithCsv.split("||").filter { it.isNotBlank() }
+}
+
+data class UserPrefs(
+    val username: String = "Anuj",
+    val signedInEmail: String = "",
+    val upiId: String = "",
+    val avatarPreset: String = "male_01",
+    val avatarPhotoPath: String = "",
+    val hideAmounts: Boolean = false,
+    val reducedMotion: Boolean = false,
+    val monthStartDay: Int = 1,
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val simplifyDebts: Boolean = true
+)
+
+data class PersonStats(
+    val confirmed: Long,
+    val pending: Long
+)
+
+data class GroupNetSummary(
+    val owes: Map<String, Double>,
+    val total: Double
+)
+
+data class EmiRow(
+    val index: Int,
+    val date: String,
+    val emi: Long,
+    val principal: Long,
+    val interest: Long,
+    val balance: Long
+)
+
+data class EmiSchedule(
+    val monthlyEmi: Long,
+    val rows: List<EmiRow>,
+    val payoffDate: String
+)

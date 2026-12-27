@@ -1,5 +1,8 @@
 package com.example.ui.sheets
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,12 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -27,15 +31,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.computeEmiSchedule
 import com.example.data.formatInr
 import com.example.data.todayIso
 import com.example.ui.components.HisabCard
+import com.example.ui.components.PopularSubscriptions
 import com.example.ui.components.SegmentedControl
+import com.example.ui.components.SubscriptionLogoBadge
+import com.example.ui.components.matchSubscriptionId
 import com.example.ui.theme.HisabTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,6 +64,7 @@ fun NewSubscriptionSheet(
     var cycleIdx by remember { mutableStateOf(0) }
     val cycles = listOf("monthly", "quarterly", "yearly")
     var nextDue by remember { mutableStateOf(todayIso(30)) }
+    val matchedPresetId = remember(name) { matchSubscriptionId(name) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = colors.card,
@@ -65,14 +80,95 @@ fun NewSubscriptionSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevated
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
             Text("Add subscription", style = MaterialTheme.typography.titleLarge, color = colors.text)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = stringResource(R.string.sub_quick_select_label),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textMuted
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PopularSubscriptions.forEach { preset ->
+                    val selected = matchedPresetId == preset.id
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) colors.card2 else colors.card,
+                        border = BorderStroke(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) colors.primaryButtonBg else colors.border
+                        ),
+                        modifier = Modifier
+                            .width(86.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .testTag("sub_preset_${preset.id}")
+                            .clickable {
+                                name = preset.name
+                                amount = if (preset.defaultAmount % 1.0 == 0.0) {
+                                    preset.defaultAmount.toInt().toString()
+                                } else {
+                                    preset.defaultAmount.toString()
+                                }
+                                cycleIdx = cycles.indexOf(preset.cycle).coerceAtLeast(0)
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            SubscriptionLogoBadge(
+                                name = preset.name,
+                                presetId = preset.id,
+                                size = 38.dp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = preset.shortName,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "${formatInr(preset.defaultAmount)}${preset.cycleSuffix}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = colors.textMuted,
+                                maxLines = 1,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Name") },
                 placeholder = { Text("Netflix") },
+                leadingIcon = if (name.isNotBlank()) {
+                    {
+                        SubscriptionLogoBadge(
+                            name = name,
+                            presetId = matchedPresetId,
+                            size = 28.dp
+                        )
+                    }
+                } else null,
                 singleLine = true,
                 shape = RoundedCornerShape(13.dp),
                 colors = fieldColors,

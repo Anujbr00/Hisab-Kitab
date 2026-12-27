@@ -71,6 +71,47 @@ fun addMonthsIso(isoDate: String, monthsToAdd: Int): String {
     )
 }
 
+fun daysUntilIso(isoDate: String): Int? {
+    val parts = isoDate.split("-").mapNotNull { it.toIntOrNull() }
+    if (parts.size != 3) return null
+    val today = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val target = Calendar.getInstance().apply {
+        clear()
+        set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
+    }
+    val diffMs = target.timeInMillis - today.timeInMillis
+    return kotlin.math.round(diffMs.toDouble() / 86_400_000.0).toInt()
+}
+
+fun formatDueLabel(isoDate: String): String {
+    val days = daysUntilIso(isoDate) ?: return "Due $isoDate"
+    return when {
+        days < -1 -> "Overdue ${-days}d"
+        days == -1 -> "Overdue 1d"
+        days == 0 -> "Due today"
+        days == 1 -> "Due tomorrow"
+        days <= 14 -> "Due in ${days}d"
+        else -> {
+            val parts = isoDate.split("-").mapNotNull { it.toIntOrNull() }
+            if (parts.size == 3) {
+                val cal = Calendar.getInstance().apply {
+                    clear()
+                    set(parts[0], parts[1] - 1, parts[2])
+                }
+                val mon = cal.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.getDefault()) ?: ""
+                "Due ${parts[2]} $mon"
+            } else {
+                "Due $isoDate"
+            }
+        }
+    }
+}
+
 private val indianLocale = Locale.Builder().setLanguage("en").setRegion("IN").build()
 
 fun formatInr(amount: Double, hide: Boolean = false, showSign: Boolean = false): String {
@@ -244,6 +285,57 @@ fun evalMathExpression(raw: String): Double {
 
 fun hasOperator(expr: String): Boolean = expr.any { it in "+-−×÷" }
 
+data class ExportFilterResult(
+    val expenses: List<ExpenseEntity>,
+    val debts: List<DebtEntity>,
+    val subscriptions: List<SubscriptionEntity>,
+    val loans: List<LoanEntity>,
+    val groupItems: List<GroupItemEntity>
+) {
+    val totalCount: Int
+        get() = expenses.size + debts.size + subscriptions.size + loans.size + groupItems.size
+
+    fun summaryText(): String {
+        if (totalCount == 0) return "No transactions in this range"
+        val parts = buildList {
+            if (expenses.isNotEmpty()) add("${expenses.size} ${if (expenses.size == 1) "expense" else "expenses"}")
+            if (debts.isNotEmpty()) add("${debts.size} ${if (debts.size == 1) "debt" else "debts"}")
+            if (subscriptions.isNotEmpty()) add("${subscriptions.size} ${if (subscriptions.size == 1) "sub" else "subs"}")
+            if (loans.isNotEmpty()) add("${loans.size} ${if (loans.size == 1) "loan" else "loans"}")
+            if (groupItems.isNotEmpty()) add("${groupItems.size} group")
+        }
+        return parts.joinToString(" · ")
+    }
+}
+
+private val isoDateRegex = Regex("""^\d{4}-\d{2}-\d{2}$""")
+
+private fun inIsoDateRange(date: String, startIso: String?, endIso: String?): Boolean {
+    if (startIso == null && endIso == null) return true
+    if (!isoDateRegex.matches(date)) return false
+    if (startIso != null && date < startIso) return false
+    if (endIso != null && date > endIso) return false
+    return true
+}
+
+fun filterExportData(
+    debts: List<DebtEntity>,
+    expenses: List<ExpenseEntity>,
+    subscriptions: List<SubscriptionEntity>,
+    loans: List<LoanEntity>,
+    groupItems: List<GroupItemEntity>,
+    startDateIso: String? = null,
+    endDateIso: String? = null
+): ExportFilterResult {
+    return ExportFilterResult(
+        expenses = expenses.filter { inIsoDateRange(it.date, startDateIso, endDateIso) },
+        debts = debts.filter { inIsoDateRange(it.date, startDateIso, endDateIso) },
+        subscriptions = subscriptions.filter { inIsoDateRange(it.nextDue, startDateIso, endDateIso) },
+        loans = loans.filter { inIsoDateRange(it.firstEmiDate, startDateIso, endDateIso) },
+        groupItems = groupItems.filter { inIsoDateRange(it.dateLabel, startDateIso, endDateIso) }
+    )
+}
+
 fun buildExportCsv(
     people: List<PersonEntity>,
     debts: List<DebtEntity>,
@@ -251,27 +343,30 @@ fun buildExportCsv(
     subscriptions: List<SubscriptionEntity>,
     loans: List<LoanEntity>,
     groups: List<GroupEntity>,
-    groupItems: List<GroupItemEntity>
+    groupItems: List<GroupItemEntity>,
+    startDateIso: String? = null,
+    endDateIso: String? = null
 ): String {
+    val filtered = filterExportData(debts, expenses, subscriptions, loans, groupItems, startDateIso, endDateIso)
     val sb = StringBuilder()
     sb.appendLine("Type,Date,Title/Person,Category/Direction,Amount (INR),Method/Status,Notes")
     val peopleMap = people.associateBy { it.id }
-    expenses.sortedByDescending { it.date }.forEach { e ->
+    filtered.expenses.sortedByDescending { it.date }.forEach { e ->
         sb.appendLine("Expense,${e.date},\"${e.note.replace("\"", "'")}\",${categoryById(e.categoryId).name},${e.amount},${e.method},")
     }
-    debts.sortedByDescending { it.date }.forEach { d ->
+    filtered.debts.sortedByDescending { it.date }.forEach { d ->
         val pName = peopleMap[d.personId]?.name ?: "Unknown"
         sb.appendLine("Debt,${d.date},\"${pName.replace("\"", "'")}\",${d.dir},${d.amount},${d.verifiedStatus},\"${d.note.replace("\"", "'")}\"")
     }
-    subscriptions.forEach { s ->
+    filtered.subscriptions.sortedBy { it.nextDue }.forEach { s ->
         sb.appendLine("Subscription,${s.nextDue},\"${s.name.replace("\"", "'")}\",${s.cycle},${s.amount},${if (s.paused) "paused" else "active"},")
     }
-    loans.forEach { l ->
+    filtered.loans.sortedBy { it.firstEmiDate }.forEach { l ->
         val sch = computeEmiSchedule(l.principal, l.rate, l.tenure, l.firstEmiDate)
         sb.appendLine("EMI Loan,${l.firstEmiDate},\"${l.name.replace("\"", "'")}\",${l.paidCount}/${l.tenure} paid,${sch.monthlyEmi},${l.rate}% p.a.,Principal ${l.principal}")
     }
     val groupMap = groups.associateBy { it.id }
-    groupItems.forEach { gi ->
+    filtered.groupItems.forEach { gi ->
         val gName = groupMap[gi.groupId]?.name ?: "Group"
         sb.appendLine("Group ${gi.mode},${gi.dateLabel},\"$gName - ${gi.title.replace("\"", "'")}\",${gi.category},${gi.amount},Paid by ${gi.paidBy},Split with ${gi.splitWith.joinToString(" ")}")
     }

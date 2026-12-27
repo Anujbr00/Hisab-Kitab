@@ -46,23 +46,36 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.categoryById
+import com.example.data.BillsTab
+import com.example.data.computeEmiSchedule
 import com.example.data.computePersonStats
 import com.example.data.daysInMonth
+import com.example.data.daysUntilIso
+import com.example.data.formatDueLabel
 import com.example.data.formatInr
 import com.example.data.monthPrefix
-import com.example.ui.components.CategoryDonutChart
+import com.example.ui.components.EmiLogoBadge
 import com.example.ui.components.HisabCard
 import com.example.ui.components.PersonAvatar
 import com.example.ui.components.ProfileAvatar
 import com.example.ui.components.RollingCurrencyText
 import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.SubscriptionLogoBadge
 import com.example.ui.components.VerifiedTick
 import com.example.ui.components.pressClickable
 import com.example.ui.components.rememberDrawProgress
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabUiState
 import kotlin.math.abs
+
+private data class UpcomingPaymentItem(
+    val id: String,
+    val title: String,
+    val subtitleKind: String,
+    val dueDateIso: String,
+    val amount: Double,
+    val isEmi: Boolean
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,7 +87,7 @@ fun HomeScreen(
     onNextMonth: () -> Unit,
     onOpenGroups: () -> Unit,
     onOpenPerson: (String) -> Unit,
-    onOpenSpending: () -> Unit = {},
+    onOpenBills: (BillsTab) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisabTheme.colors
@@ -103,15 +116,43 @@ fun HomeScreen(
         .filter { it.date.startsWith(mPrefix) }
         .mapNotNull { it.date.split("-").getOrNull(2)?.toIntOrNull() }
         .toSet()
-    val monthExpenses = state.expenses.filter { it.date.startsWith(mPrefix) }
-    val monthSpentTotal = monthExpenses.sumOf { it.amount }
-    val expenseByCat = monthExpenses
-        .groupBy { it.categoryId }
-        .map { (catId, list) -> categoryById(catId) to list.sumOf { it.amount } }
-        .sortedByDescending { it.second }
-    val expenseDays = monthExpenses
+    val expenseDays = state.expenses
+        .filter { it.date.startsWith(mPrefix) }
         .mapNotNull { it.date.split("-").getOrNull(2)?.toIntOrNull() }
         .toSet()
+
+    val upcomingPayments = buildList {
+        state.subscriptions
+            .filter { !it.paused }
+            .forEach { sub ->
+                add(
+                    UpcomingPaymentItem(
+                        id = "sub_${sub.id}",
+                        title = sub.name,
+                        subtitleKind = "Subscription",
+                        dueDateIso = sub.nextDue,
+                        amount = sub.amount,
+                        isEmi = false
+                    )
+                )
+            }
+        state.loans.forEach { loan ->
+            val schedule = computeEmiSchedule(loan.principal, loan.rate, loan.tenure, loan.firstEmiDate)
+            val nextRow = schedule.rows.getOrNull(loan.paidCount)
+            if (nextRow != null) {
+                add(
+                    UpcomingPaymentItem(
+                        id = "emi_${loan.id}",
+                        title = loan.name,
+                        subtitleKind = "EMI #${nextRow.index}",
+                        dueDateIso = nextRow.date,
+                        amount = nextRow.emi.toDouble(),
+                        isEmi = true
+                    )
+                )
+            }
+        }
+    }.sortedBy { it.dueDateIso }.take(4)
 
     LazyColumn(
         modifier = modifier
@@ -378,53 +419,9 @@ fun HomeScreen(
             }
         }
 
-        // Expense Breakdown Pie Chart Card
-        item {
-            StaggeredEntrance(index = 2, triggerKey = mPrefix) {
-                HisabCard(modifier = Modifier.testTag("home_expense_breakdown_card")) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stringResource(R.string.home_expense_breakdown_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.text
-                        )
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .testTag("home_view_spending_link")
-                                .pressClickable(pressedScale = 0.94f, onClick = onOpenSpending)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.home_view_spending),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                color = colors.textMuted
-                            )
-                        }
-                    }
-                    CategoryDonutChart(
-                        items = expenseByCat,
-                        total = monthSpentTotal,
-                        animationKey = "$mPrefix-${monthExpenses.size}-$monthSpentTotal",
-                        hideAmounts = hide,
-                        maxLegendItems = 4
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(18.dp))
-        }
-
         // Recent Entries Card
         item {
-            StaggeredEntrance(index = 3) {
+            StaggeredEntrance(index = 2) {
                 HisabCard {
                     Row(
                         modifier = Modifier
@@ -541,6 +538,123 @@ fun HomeScreen(
                     }
                 }
             }
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+        }
+
+        // Upcoming Payments (EMIs & Subscriptions) Card
+        item {
+            StaggeredEntrance(index = 3, triggerKey = "${state.subscriptions.size}-${state.loans.size}") {
+                HisabCard(modifier = Modifier.testTag("home_upcoming_payments_card")) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_upcoming_payments_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.text
+                        )
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .testTag("home_manage_bills_link")
+                                .pressClickable(pressedScale = 0.94f) {
+                                    onOpenBills(
+                                        if (upcomingPayments.firstOrNull()?.isEmi == true) BillsTab.EMIS
+                                        else BillsTab.SUBS
+                                    )
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_manage_bills),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+
+                    if (upcomingPayments.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onOpenBills(BillsTab.SUBS) }
+                                .padding(vertical = 12.dp, horizontal = 2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_upcoming_empty_title),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.text
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.home_upcoming_empty_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textMuted
+                            )
+                        }
+                    } else {
+                        upcomingPayments.forEachIndexed { idx, item ->
+                            val daysLeft = daysUntilIso(item.dueDateIso)
+                            val dueColor = when {
+                                daysLeft != null && daysLeft < 0 -> colors.red
+                                daysLeft != null && daysLeft <= 3 -> colors.amber
+                                else -> colors.textMuted
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .testTag("home_upcoming_${item.id}")
+                                    .clickable {
+                                        onOpenBills(if (item.isEmi) BillsTab.EMIS else BillsTab.SUBS)
+                                    }
+                                    .padding(vertical = 11.dp, horizontal = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                if (item.isEmi) {
+                                    EmiLogoBadge(size = 40.dp)
+                                } else {
+                                    SubscriptionLogoBadge(name = item.title, size = 40.dp)
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.text,
+                                        maxLines = 1
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "${formatDueLabel(item.dueDateIso)} · ${item.subtitleKind}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = dueColor,
+                                        maxLines = 1
+                                    )
+                                }
+                                Text(
+                                    text = formatInr(item.amount, hide),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = colors.text
+                                )
+                            }
+                            if (idx < upcomingPayments.lastIndex) {
+                                HorizontalDivider(color = colors.border, thickness = 1.dp)
+                            }
+                        }
+                    }
+                }
             }
         }
     }

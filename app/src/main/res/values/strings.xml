@@ -66,4 +66,15 @@
     <string name="chart_empty_title">No spending recorded this month</string>
     <string name="chart_empty_hint">Tap + to add your first expense</string>
     <string name="cd_expense_breakdown_chart">Expense breakdown pie chart</string>
+    <string name="home_upcoming_payments_title">Upcoming payments</string>
+    <string name="home_manage_bills">Manage →</string>
+    <string name="home_upcoming_empty_title">No upcoming payments</string>
+    <string name="home_upcoming_empty_hint">Add a subscription or EMI in Bills</string>
+    <string name="sub_quick_select_label">Popular subscriptions</string>
+    <string name="csv_export_title">Export CSV</string>
+    <string name="csv_export_subtitle">Choose which transactions to include.</string>
+    <string name="csv_export_from">From</string>
+    <string name="csv_export_to">To</string>
+    <string name="csv_export_invalid_range">End date must be on or after start date.</string>
+    <string name="csv_export_action">Export CSV</string>
 </resources>

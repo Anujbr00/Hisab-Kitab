@@ -657,7 +657,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
 
     // Export & Reset
-    fun generateExportCsv(): String {
+    fun generateExportCsv(startDateIso: String? = null, endDateIso: String? = null): String {
         val s = uiState.value
         return buildExportCsv(
             people = s.people,
@@ -666,7 +666,9 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             subscriptions = s.subscriptions,
             loans = s.loans,
             groups = s.groups,
-            groupItems = s.groupItems
+            groupItems = s.groupItems,
+            startDateIso = startDateIso,
+            endDateIso = endDateIso
         )
     }
 

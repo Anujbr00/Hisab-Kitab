@@ -37,10 +37,12 @@ import com.example.data.LoanEntity
 import com.example.data.SubscriptionEntity
 import com.example.data.computeEmiSchedule
 import com.example.data.formatInr
+import com.example.ui.components.EmiLogoBadge
 import com.example.ui.components.HisabCard
 import com.example.ui.components.LocalReducedMotion
 import com.example.ui.components.SegmentedControl
 import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.SubscriptionLogoBadge
 import com.example.ui.components.pressClickable
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabUiState
@@ -153,9 +155,10 @@ fun BillsScreen(
                     HisabCard(padding = 16.dp, cornerRadius = 20.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            SubscriptionLogoBadge(name = sub.name, size = 40.dp)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = sub.name + if (sub.paused) " (Paused)" else "",
@@ -262,9 +265,10 @@ fun BillsScreen(
                         HisabCard(padding = 16.dp, cornerRadius = 20.dp) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                EmiLogoBadge(size = 40.dp)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = loan.name,

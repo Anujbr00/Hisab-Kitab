@@ -61,6 +61,7 @@ import com.example.ui.screens.SpendingScreen
 import com.example.ui.sheets.AddEntrySheet
 import com.example.ui.sheets.AvatarPickerSheet
 import com.example.ui.sheets.CategoriesOverviewSheet
+import com.example.ui.sheets.CsvExportFilterSheet
 import com.example.ui.sheets.EditNameDialog
 import com.example.ui.sheets.GroupAddTxSheet
 import com.example.ui.sheets.GroupDetailSheet
@@ -166,6 +167,7 @@ fun HisabKitabApp(vm: HisabViewModel) {
     var showPersonAvatarPicker by remember { mutableStateOf(false) }
     var showMonthStart by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showExportCsv by remember { mutableStateOf(false) }
 
     val activePerson = state.people.find { it.id == activePersonId }
     val activeGroup = state.groups.find { it.id == activeGroupId }
@@ -209,7 +211,10 @@ fun HisabKitabApp(vm: HisabViewModel) {
                         onNextMonth = { vm.shiftMonth(1) },
                         onOpenGroups = { vm.selectTab(MainTab.PEOPLE) },
                         onOpenPerson = { activePersonId = it },
-                        onOpenSpending = { vm.selectTab(MainTab.SPENDING) }
+                        onOpenBills = { billsTab ->
+                            vm.selectBillsTab(billsTab)
+                            vm.selectTab(MainTab.BILLS)
+                        }
                     )
 
                     MainTab.BILLS -> BillsScreen(
@@ -280,17 +285,7 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 },
                 onOpenCategories = { showCategories = true },
                 onExportCsv = {
-                    val csv = vm.generateExportCsv()
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/csv"
-                        putExtra(Intent.EXTRA_SUBJECT, "HisabKitab Export")
-                        putExtra(Intent.EXTRA_TEXT, csv)
-                    }
-                    runCatching {
-                        context.startActivity(Intent.createChooser(shareIntent, "Export HisabKitab data"))
-                    }.onFailure {
-                        vm.showToast("Unable to open share sheet")
-                    }
+                    showExportCsv = true
                 },
                 onExportBackup = {
                     exportBackupLauncher.launch(BackupManager.suggestedFileName())
@@ -577,6 +572,30 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 onConfirm = {
                     showSettings = false
                     vm.resetDemoData()
+                }
+            )
+        }
+        if (showExportCsv) {
+            CsvExportFilterSheet(
+                state = state,
+                onDismiss = { showExportCsv = false },
+                onExport = { startIso, endIso, rangeLabel ->
+                    val csv = vm.generateExportCsv(startIso, endIso)
+                    val subject = if (startIso == null && endIso == null) {
+                        "HisabKitab Export"
+                    } else {
+                        "HisabKitab Export ($rangeLabel)"
+                    }
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/csv"
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                        putExtra(Intent.EXTRA_TEXT, csv)
+                    }
+                    runCatching {
+                        context.startActivity(Intent.createChooser(shareIntent, "Export HisabKitab data"))
+                    }.onFailure {
+                        vm.showToast("Unable to open share sheet")
+                    }
                 }
             )
         }

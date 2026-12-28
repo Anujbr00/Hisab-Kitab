@@ -17,6 +17,54 @@ internal object AccountApi : AccountClient(BuildConfig.HISABKITAB_API_URL)
 
 internal open class AccountClient(private val baseUrl: String) {
     private val client by lazy { OkHttpClient.Builder().followRedirects(false).build() }
+    private val sseClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    internal fun resolveUrl(path: String): String {
+        val rawBase = baseUrl.trim().trim('"', '\'', ' ').trimEnd('/')
+        if (rawBase.isEmpty() || rawBase == "unconfigured") {
+            throw AccountError(0, "Cloud sync is not configured in this build.")
+        }
+        val withScheme = if (rawBase.startsWith("http://", ignoreCase = true) ||
+            rawBase.startsWith("https://", ignoreCase = true)
+        ) {
+            rawBase
+        } else {
+            "https://$rawBase"
+        }
+        val apiBase = if (withScheme.endsWith("/api/v1")) withScheme else "$withScheme/api/v1"
+        return "$apiBase/$path"
+    }
+
+    suspend fun streamEvents(token: String, onEvent: suspend (String) -> Unit) = withContext(Dispatchers.IO) {
+        val url = resolveUrl("cloud/events")
+        val req = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "text/event-stream")
+            .build()
+        sseClient.newCall(req).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw AccountError(response.code, "Event stream closed (${response.code}).")
+            }
+            val source = response.body?.source() ?: return@use
+            var eventName = ""
+            while (!source.exhausted()) {
+                val line = source.readUtf8Line() ?: break
+                if (line.startsWith("event:")) {
+                    eventName = line.removePrefix("event:").trim()
+                } else if (line.isEmpty() && eventName.isNotEmpty()) {
+                    val ev = eventName
+                    eventName = ""
+                    onEvent(ev)
+                }
+            }
+        }
+    }
 
     suspend fun request(
         path: String,
@@ -25,20 +73,9 @@ internal open class AccountClient(private val baseUrl: String) {
         method: String = if (body == null) "GET" else "POST"
     ): JSONObject = withContext(Dispatchers.IO) {
         try {
-            val rawBase = baseUrl.trim().trim('"', '\'', ' ').trimEnd('/')
-            if (rawBase.isEmpty() || rawBase == "unconfigured") {
-                throw AccountError(0, "Cloud sync is not configured in this build.")
-            }
-            val withScheme = if (rawBase.startsWith("http://", ignoreCase = true) ||
-                rawBase.startsWith("https://", ignoreCase = true)
-            ) {
-                rawBase
-            } else {
-                "https://$rawBase"
-            }
-            val apiBase = if (withScheme.endsWith("/api/v1")) withScheme else "$withScheme/api/v1"
+            val url = resolveUrl(path)
             val builder = try {
-                Request.Builder().url("$apiBase/$path")
+                Request.Builder().url(url)
             } catch (_: IllegalArgumentException) {
                 throw AccountError(0, "Invalid server URL configured.")
             }

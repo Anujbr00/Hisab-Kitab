@@ -73,6 +73,7 @@ import com.example.ui.screens.isBiometricAvailable
 import com.example.ui.sheets.AddEntrySheet
 import com.example.ui.sheets.AvatarPickerSheet
 import com.example.ui.sheets.CategoriesOverviewSheet
+import com.example.ui.sheets.CloudSocialSheet
 import com.example.ui.sheets.CsvExportFilterSheet
 import com.example.ui.sheets.ReminderCardSheet
 import com.example.ui.sheets.EditNameDialog
@@ -184,6 +185,7 @@ fun HisabKitabApp(vm: HisabViewModel) {
     var showMonthStart by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var showExportCsv by remember { mutableStateOf(false) }
+    var showCloudSocial by remember { mutableStateOf(false) }
     var pinSetupMode by remember { mutableStateOf<PinSetupMode?>(null) }
     var activeReminderCard by remember { mutableStateOf<ReminderSummary?>(null) }
     var pendingNotificationReminder by remember { mutableStateOf<ReminderSummary?>(null) }
@@ -291,14 +293,26 @@ fun HisabKitabApp(vm: HisabViewModel) {
                         onDeleteLoan = vm::deleteLoan
                     )
 
-                    MainTab.PEOPLE -> PeopleScreen(
-                        state = state,
-                        onSelectFilter = vm::selectPeopleFilter,
-                        onNewPerson = { showNewPerson = true },
-                        onNewGroup = { showNewGroup = true },
-                        onOpenPerson = { activePersonId = it },
-                        onOpenGroup = { activeGroupId = it }
-                    )
+                    MainTab.PEOPLE -> {
+                        val cloudSocialState by vm.cloudSocial.collectAsStateWithLifecycle()
+                        val cloudUnread = cloudSocialState.inboxItems.count { it.state == "new" } +
+                            cloudSocialState.connections.count { it.status == "pending" && it.direction == "incoming" }
+                        PeopleScreen(
+                            state = state,
+                            onSelectFilter = vm::selectPeopleFilter,
+                            onNewPerson = { showNewPerson = true },
+                            onNewGroup = { showNewGroup = true },
+                            onOpenPerson = { activePersonId = it },
+                            onOpenGroup = { activeGroupId = it },
+                            cloudUnreadCount = cloudUnread,
+                            onOpenCloudSocial = if (state.prefs.signedInEmail.isNotBlank()) {
+                                {
+                                    vm.refreshCloudSocial()
+                                    showCloudSocial = true
+                                }
+                            } else null
+                        )
+                    }
 
                     MainTab.SPENDING -> SpendingScreen(
                         state = state,
@@ -734,6 +748,29 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 pinSalt = state.prefs.appLockPinSalt,
                 biometricEnabled = state.prefs.appLockBiometric,
                 onUnlocked = { isUnlocked = true }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showCloudSocial,
+            enter = slideInVertically { it / 5 } + fadeIn(),
+            exit = slideOutVertically { it / 5 } + fadeOut()
+        ) {
+            val cloudSocialState by vm.cloudSocial.collectAsStateWithLifecycle()
+            CloudSocialSheet(
+                publicId = state.prefs.publicId,
+                socialState = cloudSocialState,
+                onClose = { showCloudSocial = false },
+                onRefresh = vm::refreshCloudSocial,
+                onLookup = vm::lookupCloudUser,
+                onClearLookup = vm::clearCloudLookup,
+                onSendRequest = vm::sendConnectionRequest,
+                onRespondConnection = vm::respondConnection,
+                onSendSharedDebt = { id, cred, amt, note -> vm.sendSharedDebt(id, cred, amt, note) },
+                onRespondSharedDebt = vm::respondSharedDebt,
+                onSendSharedSettlement = { id, payer, amt, note -> vm.sendSharedSettlement(id, payer, amt, note) },
+                onRespondSharedSettlement = vm::respondSharedSettlement,
+                onOpenInboxItem = vm::openInboxItem
             )
         }
 

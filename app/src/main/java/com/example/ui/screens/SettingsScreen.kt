@@ -256,6 +256,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = when {
+                                isSignedIn && prefs.publicId.isNotBlank() -> "${prefs.publicId} · ${prefs.signedInEmail}"
                                 isSignedIn -> prefs.signedInEmail
                                 prefs.upiId.isNotBlank() -> prefs.upiId
                                 else -> stringResource(R.string.settings_guest_subtitle)

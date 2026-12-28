@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -226,6 +227,240 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
     }
 
+    // Cloud Social: Connections, Shared Debts/Settlements, Paper-Plane Inbox & SSE
+    data class CloudSocialState(
+        val connections: List<com.example.data.CloudConnection> = emptyList(),
+        val sharedDebts: List<com.example.data.CloudDebt> = emptyList(),
+        val sharedSettlements: List<com.example.data.CloudSettlement> = emptyList(),
+        val inboxItems: List<com.example.data.CloudInboxItem> = emptyList(),
+        val lookupResult: com.example.data.CloudUserLookup? = null,
+        val lookupError: String? = null,
+        val busy: Boolean = false
+    )
+
+    private val _cloudSocial = MutableStateFlow(CloudSocialState())
+    val cloudSocial: StateFlow<CloudSocialState> = _cloudSocial.asStateFlow()
+
+    fun clearCloudLookup() {
+        _cloudSocial.update { it.copy(lookupResult = null, lookupError = null) }
+    }
+
+    fun refreshCloudSocial() {
+        if (repo.ledgerSync == null) return
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            val myUserId = repo.prefs.accountFlow.first()
+            _cloudSocial.update { it.copy(busy = true) }
+            try {
+                val conns = runCatching { com.example.data.CloudSocialApi.getConnections(token) }.getOrNull()
+                val debts = runCatching { com.example.data.CloudSocialApi.getDebts(token, myUserId) }.getOrNull()
+                val settlements = runCatching { com.example.data.CloudSocialApi.getSettlements(token, myUserId) }.getOrNull()
+                val inbox = runCatching { com.example.data.CloudSocialApi.getInbox(token) }.getOrNull()
+                inbox?.filter { it.state == "new" }?.forEach { item ->
+                    runCatching { com.example.data.CloudSocialApi.markDelivered(token, item.id) }
+                }
+                _cloudSocial.update { s ->
+                    s.copy(
+                        connections = conns ?: s.connections,
+                        sharedDebts = debts ?: s.sharedDebts,
+                        sharedSettlements = settlements ?: s.sharedSettlements,
+                        inboxItems = inbox ?: s.inboxItems,
+                        busy = false
+                    )
+                }
+            } finally {
+                _cloudSocial.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    fun lookupCloudUser(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) {
+            _cloudSocial.update { it.copy(lookupResult = null, lookupError = "Enter an HK-ID or email.") }
+            return
+        }
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            _cloudSocial.update { it.copy(busy = true, lookupError = null) }
+            try {
+                val user = com.example.data.CloudSocialApi.lookupUser(token, clean)
+                _cloudSocial.update { it.copy(lookupResult = user, lookupError = null, busy = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _cloudSocial.update {
+                    it.copy(lookupResult = null, lookupError = t.message ?: "Account not found.", busy = false)
+                }
+            }
+        }
+    }
+
+    fun sendConnectionRequest(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            _cloudSocial.update { it.copy(busy = true) }
+            try {
+                com.example.data.CloudSocialApi.requestConnection(token, clean)
+                _cloudSocial.update { it.copy(lookupResult = null, lookupError = null, busy = false) }
+                triggerPlane("Connection request sent")
+                refreshCloudSocial()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _cloudSocial.update { it.copy(busy = false) }
+                showToast(t.message ?: "Could not send request")
+            }
+        }
+    }
+
+    fun respondConnection(connectionId: String, action: String) {
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            runCatching {
+                com.example.data.CloudSocialApi.actOnConnection(token, connectionId, action)
+            }.onSuccess {
+                showToast(
+                    when (action) {
+                        "accept" -> "Connection accepted"
+                        "reject" -> "Request declined"
+                        else -> "User blocked"
+                    }
+                )
+                refreshCloudSocial()
+            }.onFailure {
+                showToast(it.message ?: "Action failed")
+            }
+        }
+    }
+
+    fun sendSharedDebt(
+        counterpartyUserId: String,
+        iAmCreditor: Boolean,
+        amountRupees: Double,
+        note: String,
+        entryDate: String = todayIso()
+    ) {
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            runCatching {
+                com.example.data.CloudSocialApi.createDebt(
+                    token = token,
+                    counterpartyUserId = counterpartyUserId,
+                    iAmCreditor = iAmCreditor,
+                    amountRupees = amountRupees,
+                    note = note,
+                    entryDate = entryDate
+                )
+            }.onSuccess {
+                triggerPlane("Shared debt sent")
+                refreshCloudSocial()
+            }.onFailure {
+                showToast(it.message ?: "Could not send shared debt")
+            }
+        }
+    }
+
+    fun respondSharedDebt(debtId: String, action: String, reasonCode: String = "other", note: String = "") {
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            runCatching {
+                com.example.data.CloudSocialApi.actOnDebt(token, debtId, action, reasonCode, note)
+            }.onSuccess {
+                showToast(
+                    when (action) {
+                        "confirm" -> "Debt confirmed"
+                        "dispute" -> "Debt disputed"
+                        else -> "Debt cancelled"
+                    }
+                )
+                refreshCloudSocial()
+            }.onFailure {
+                showToast(it.message ?: "Could not update debt")
+            }
+        }
+    }
+
+    fun sendSharedSettlement(
+        counterpartyUserId: String,
+        iAmPayer: Boolean,
+        amountRupees: Double,
+        note: String,
+        paidOn: String = todayIso()
+    ) {
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            runCatching {
+                com.example.data.CloudSocialApi.createSettlement(
+                    token = token,
+                    counterpartyUserId = counterpartyUserId,
+                    iAmPayer = iAmPayer,
+                    amountRupees = amountRupees,
+                    note = note,
+                    paidOn = paidOn
+                )
+            }.onSuccess {
+                triggerPlane("Settlement sent")
+                refreshCloudSocial()
+            }.onFailure {
+                showToast(it.message ?: "Could not send settlement")
+            }
+        }
+    }
+
+    fun respondSharedSettlement(
+        settlementId: String,
+        action: String,
+        reasonCode: String = "other",
+        note: String = ""
+    ) {
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            runCatching {
+                com.example.data.CloudSocialApi.actOnSettlement(token, settlementId, action, reasonCode, note)
+            }.onSuccess {
+                showToast(
+                    when (action) {
+                        "confirm" -> "Settlement confirmed"
+                        "dispute" -> "Settlement disputed"
+                        else -> "Settlement cancelled"
+                    }
+                )
+                refreshCloudSocial()
+            }.onFailure {
+                showToast(it.message ?: "Could not update settlement")
+            }
+        }
+    }
+
+    fun openInboxItem(itemId: String) {
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            runCatching {
+                com.example.data.CloudSocialApi.markOpened(token, itemId)
+            }.onSuccess {
+                refreshCloudSocial()
+            }
+        }
+    }
+
+    fun registerNtfyPush(topicUrl: String) {
+        val clean = topicUrl.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            runCatching {
+                com.example.data.CloudSocialApi.registerPush(token, clean, "ntfy")
+            }.onSuccess {
+                showToast("Push notifications registered")
+            }.onFailure {
+                showToast(it.message ?: "Could not register push")
+            }
+        }
+    }
+
     init {
         if (repo.ledgerSync != null) {
             viewModelScope.launch {
@@ -234,6 +469,20 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                     listOf(p, d, e, s, other)
                 }.distinctUntilChanged().drop(1).debounce(800).collect {
                     if (_syncConflict.value == null) runSync()
+                }
+            }
+            viewModelScope.launch {
+                refreshCloudSocial()
+                while (true) {
+                    val token = repo.prefs.sessionToken()
+                    if (token != null) {
+                        runCatching {
+                            com.example.data.AccountApi.streamEvents(token) {
+                                refreshCloudSocial()
+                            }
+                        }
+                    }
+                    kotlinx.coroutines.delay(10_000)
                 }
             }
         }
@@ -806,5 +1055,6 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
 
     fun setAppLanguage(language: com.example.data.AppLanguage) = viewModelScope.launch {
         repo.prefs.setAppLanguage(language)
+        repo.updateCloudLanguage(language)
     }
 }

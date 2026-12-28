@@ -56,6 +56,8 @@ fun PeopleScreen(
     onNewGroup: () -> Unit,
     onOpenPerson: (String) -> Unit,
     onOpenGroup: (String) -> Unit,
+    cloudUnreadCount: Int = 0,
+    onOpenCloudSocial: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisabTheme.colors
@@ -90,6 +92,29 @@ fun PeopleScreen(
                     color = colors.text
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onOpenCloudSocial != null) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colors.card2,
+                            border = BorderStroke(1.dp, if (cloudUnreadCount > 0) colors.blue else colors.border),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .testTag("btn_cloud_social")
+                                .clickable(onClick = onOpenCloudSocial)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (cloudUnreadCount > 0) "Inbox ($cloudUnreadCount)" else "Cloud",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (cloudUnreadCount > 0) colors.blue else colors.text
+                                )
+                            }
+                        }
+                    }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = colors.card2,

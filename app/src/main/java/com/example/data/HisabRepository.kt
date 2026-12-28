@@ -251,7 +251,14 @@ class HisabRepository(
             if (name != null) body.put("display_name", name)
             val account = AccountApi.request("auth/$action", body)
             val displayName = account.getString("display_name")
-            prefs.setSignedInSession(account.getString("email"), displayName, account.getString("token"), account.getString("user_id"))
+            val token = account.getString("token")
+            val userId = account.getString("user_id")
+            var publicId = account.optString("public_id")
+            if (publicId.isBlank()) {
+                publicId = runCatching { AccountApi.request("cloud/me", token = token).optString("public_id") }
+                    .getOrDefault("")
+            }
+            prefs.setSignedInSession(account.getString("email"), displayName, token, userId, publicId)
             AuthResult.Success(email, displayName)
         } catch (e: AccountError) {
             AuthResult.Error(e.message ?: "Sign-in failed.")
@@ -269,11 +276,20 @@ class HisabRepository(
     suspend fun refreshSession() {
         val token = prefs.sessionToken() ?: return
         try {
-            AccountApi.request("auth/me", token = token)
+            val me = AccountApi.request("cloud/me", token = token)
+            val publicId = me.optString("public_id")
+            if (publicId.isNotBlank()) prefs.setPublicId(publicId)
         } catch (e: AccountError) {
             if (e.status == 401) prefs.clearSignedInSession(token)
         } catch (_: IOException) {
             // The ledger remains available offline.
+        }
+    }
+
+    suspend fun updateCloudLanguage(language: AppLanguage) {
+        val token = prefs.sessionToken() ?: return
+        runCatching {
+            AccountApi.request("cloud/me", JSONObject().put("language", language.code), token, "PATCH")
         }
     }
 

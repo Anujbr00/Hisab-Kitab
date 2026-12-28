@@ -214,6 +214,7 @@ enum class AppLanguage(val code: String, val nativeLabel: String) {
 data class UserPrefs(
     val username: String = "Anuj",
     val signedInEmail: String = "",
+    val publicId: String = "",
     val upiId: String = "",
     val avatarPreset: String = "male_01",
     val avatarPhotoPath: String = "",

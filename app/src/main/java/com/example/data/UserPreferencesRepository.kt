@@ -21,6 +21,7 @@ class UserPreferencesRepository(private val context: Context) {
     private object Keys {
         val USERNAME = stringPreferencesKey("username")
         val ACCOUNT = stringPreferencesKey("cloud_user_id")
+        val PUBLIC_ID = stringPreferencesKey("public_id")
         val TOKEN = stringPreferencesKey("account_token")
         val SIGNED_IN_EMAIL = stringPreferencesKey("signed_in_email")
         val UPI_ID = stringPreferencesKey("upi_id")
@@ -66,6 +67,7 @@ class UserPreferencesRepository(private val context: Context) {
             UserPrefs(
                 username = prefs[profileKey(prefs, Keys.USERNAME)] ?: "Anuj",
                 signedInEmail = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[Keys.SIGNED_IN_EMAIL].orEmpty(),
+                publicId = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[profileKey(prefs, Keys.PUBLIC_ID)].orEmpty(),
                 upiId = prefs[profileKey(prefs, Keys.UPI_ID)] ?: "",
                 avatarPreset = normalizeAvatarPreset(prefs[profileKey(prefs, Keys.AVATAR_PRESET)] ?: "male_01"),
                 avatarPhotoPath = prefs[profileKey(prefs, Keys.AVATAR_PHOTO_PATH)] ?: "",
@@ -165,12 +167,26 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setSignedInSession(email: String, displayName: String, token: String, account: String) {
+    suspend fun setSignedInSession(
+        email: String,
+        displayName: String,
+        token: String,
+        account: String,
+        publicId: String = ""
+    ) {
         context.hisabDataStore.edit {
             it[Keys.ACCOUNT] = account
             it[Keys.TOKEN] = token
             it[Keys.SIGNED_IN_EMAIL] = email.trim().lowercase()
             if (displayName.isNotBlank()) it[profileKey(it, Keys.USERNAME)] = displayName.trim()
+            if (publicId.isNotBlank()) it[profileKey(it, Keys.PUBLIC_ID)] = publicId.trim()
+        }
+    }
+
+    suspend fun setPublicId(publicId: String) {
+        if (publicId.isBlank()) return
+        context.hisabDataStore.edit {
+            it[profileKey(it, Keys.PUBLIC_ID)] = publicId.trim()
         }
     }
 

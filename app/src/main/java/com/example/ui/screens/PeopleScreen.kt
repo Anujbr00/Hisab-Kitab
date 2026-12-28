@@ -307,9 +307,9 @@ fun PeopleScreen(
                                     ),
                                     color = amtColor
                                 )
-                                if (stats.pending != 0L && !hide) {
+                                if (stats.pending != 0.0 && !hide) {
                                     Text(
-                                        text = "+${formatInr(abs(stats.pending))} pending",
+                                        text = "${formatInr(stats.pending, showSign = true)} pending",
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.SemiBold,
                                             fontFeatureSettings = "tnum"

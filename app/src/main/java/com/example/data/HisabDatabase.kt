@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GroupEntity::class,
         GroupItemEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class HisabDatabase : RoomDatabase() {
@@ -104,13 +104,35 @@ abstract class HisabDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE debts ADD COLUMN sharedPaymentId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE debts ADD COLUMN allocationJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE debts ADD COLUMN paymentAmount REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN anchorDay INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE debts ADD COLUMN paymentCurrency TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE split_groups ADD COLUMN contactLinks TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE split_groups ADD COLUMN simplify INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE split_groups ADD COLUMN inactiveMembersCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE group_items ADD COLUMN shareMinorCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE debts ADD COLUMN currencyCode TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE expenses ADD COLUMN currencyCode TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE expenses ADD COLUMN principalPaid REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN currencyCode TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE loans ADD COLUMN currencyCode TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE loans ADD COLUMN lenderSchedule TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE loans ADD COLUMN installmentPaid REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE group_items ADD COLUMN currencyCode TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Synchronized
         fun getInstance(context: Context, account: String = ""): HisabDatabase {
             require(account.matches(Regex("[a-zA-Z0-9_-]*")))
             val name = if (account.isEmpty()) "hisabkitab.db" else "hisabkitab-account-$account.db"
             return instances.getOrPut(name) {
                 Room.databaseBuilder(context.applicationContext, HisabDatabase::class.java, name)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
             }
         }

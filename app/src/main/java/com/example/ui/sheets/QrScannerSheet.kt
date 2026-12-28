@@ -97,11 +97,12 @@ private val HK_ID_REGEX = Regex("HK-[A-Z0-9]{4,12}", RegexOption.IGNORE_CASE)
  */
 fun extractPublicIdFromQr(raw: String): String {
     val trimmed = raw.trim()
-    val regexHit = HK_ID_REGEX.find(trimmed)?.value
-    if (regexHit != null) return regexHit.uppercase()
-    val queryMatch = Regex("[?&]id=([^&]+)", RegexOption.IGNORE_CASE).find(trimmed)?.groupValues?.getOrNull(1)
-    if (!queryMatch.isNullOrBlank()) return queryMatch.trim().uppercase()
-    return trimmed.uppercase()
+    if (HK_ID_REGEX.matches(trimmed)) return trimmed.uppercase()
+    val uri = android.net.Uri.parse(trimmed)
+    if (!uri.isHierarchical) return ""
+    val id = uri.getQueryParameter("id") ?: uri.lastPathSegment ?: return ""
+    return id.takeIf(HK_ID_REGEX::matches)?.uppercase().orEmpty()
+
 }
 
 @Composable

@@ -31,15 +31,15 @@ data class ReminderSummary(
     val senderName: String,
     val senderUpiId: String,
     val person: PersonEntity,
-    val confirmedOwedToYou: Long,
-    val pendingUnconfirmedAmount: Long,
+    val confirmedOwedToYou: Double,
+    val pendingUnconfirmedAmount: Double,
     val pendingUnconfirmedCount: Int,
     val unpaidEntries: List<DebtEntity>
 ) {
     val hasReminder: Boolean
         get() = confirmedOwedToYou > 0L || pendingUnconfirmedCount > 0
 
-    val headlineAmount: Long
+    val headlineAmount: Double
         get() = if (confirmedOwedToYou > 0L) confirmedOwedToYou else pendingUnconfirmedAmount
 }
 
@@ -53,11 +53,11 @@ fun buildReminderSummary(
         .filter { it.personId == person.id }
         .sortedByDescending { it.date + it.id }
     val stats = computePersonStats(person.id, debts)
-    val confirmedOwed = stats.confirmed.coerceAtLeast(0L)
+    val confirmedOwed = stats.confirmed.coerceAtLeast(0.0)
     val unconfirmed = personDebts.filter {
         it.verifiedStatus == "pending" && (it.dir == "they_owe" || it.dir == "i_returned")
     }
-    val unconfirmedTotal = unconfirmed.sumOf { it.amount }.toLong()
+    val unconfirmedTotal = unconfirmed.sumOf { minorUnits(it.amount) } / 100.0
     val unpaidEntries = personDebts.filter {
         it.dir == "they_owe" || (it.dir == "i_returned" && it.verifiedStatus == "pending")
     }

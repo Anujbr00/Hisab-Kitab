@@ -1,0 +1,29 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="0:7" styleId="0:5" width="160" height="160" name="Artboard" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:5"/>
+
+        <Fill name="Background">
+            <SolidColor colorValue="00282828" name="Color"/>
+        </Fill>
+
+        <Shape name="Pocket edge" x="80" y="99" ><Rectangle width="100" height="6" cornerRadiusTL="3"/><Fill><SolidColor colorValue="FF30AE83"/></Fill></Shape><Shape name="Wallet front" x="80" y="115" ><Rectangle width="104" height="38" cornerRadiusTL="9"/><Fill><SolidColor colorValue="FF176952"/></Fill></Shape><Node name="Receipt slide" id="0:21"><Shape name="Paid seal" x="96" y="67" ><Ellipse width="17" height="17"/><Fill><SolidColor colorValue="FF41CDA2"/></Fill></Shape><Shape name="Entry one" x="65" y="55" ><Rectangle width="28" height="4" cornerRadiusTL="2"/><Fill><SolidColor colorValue="FF266853"/></Fill></Shape><Shape name="Entry two" x="62" y="66" ><Rectangle width="21" height="4" cornerRadiusTL="2"/><Fill><SolidColor colorValue="FF659887"/></Fill></Shape><Shape name="Receipt" x="80" y="76" ><Rectangle width="72" height="76" cornerRadiusTL="5"/><Fill><SolidColor colorValue="FFFFF7DD"/></Fill></Shape></Node><Shape name="Wallet back" x="80" y="100" ><Rectangle width="105" height="65" cornerRadiusTL="9"/><Fill><SolidColor colorValue="FF164F41"/></Fill></Shape><Shape name="Medallion" x="80" y="80" ><Ellipse width="150" height="150"/><Fill><SolidColor colorValue="FFDFEFE8"/></Fill></Shape>
+        <StateMachine name="State Machine 1" id="0:7">
+            <StateMachineLayer name="Layer 1" id="0:8">
+                <AnyState x="200" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState>
+                    <StateTransition stateToId="0:12"/>
+                </EntryState>
+                <AnimationState x="200" animationId="0:6" id="0:12"/>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <LinearAnimation duration="38" name="File receipt" id="0:6">
+          <KeyedObject objectId="0:21"><KeyedProperty property="y">
+            <KeyFrameDouble frame="0" value="-25" interpolationType="cubic"><CubicEaseInterpolator x1="0.25" y1="0" x2="0.2" y2="1"/></KeyFrameDouble>
+            <KeyFrameDouble frame="28" value="4" interpolationType="linear"/>
+            <KeyFrameDouble frame="38" value="0" interpolationType="linear"/>
+          </KeyedProperty></KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+</Rive>

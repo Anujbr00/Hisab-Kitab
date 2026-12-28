@@ -74,6 +74,9 @@ fun CloudSocialSheet(
     onSendSharedDebt: (counterpartyUserId: String, iAmCreditor: Boolean, amount: Double, note: String) -> Unit,
     onRespondSharedDebt: (debtId: String, action: String, reasonCode: String, note: String) -> Unit,
     onSendSharedSettlement: (counterpartyUserId: String, iAmPayer: Boolean, amount: Double, note: String) -> Unit,
+    ledger: com.example.viewmodel.HisabUiState,
+    account: String,
+    onMatch: (com.example.data.CloudSettlement, com.example.data.PersonEntity, String?) -> Unit,
     onRespondSharedSettlement: (settlementId: String, action: String, reasonCode: String, note: String) -> Unit,
     onOpenInboxItem: (String) -> Unit
 ) {
@@ -204,7 +207,7 @@ fun CloudSocialSheet(
                                         }
                                         if (item.amountMinor > 0) {
                                             Text(
-                                                text = formatInr(item.amountMinor / 100.0),
+                                                text = "${item.currencyCode} ${item.amountMinor / 100.0}",
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = colors.text
                                             )
@@ -385,10 +388,29 @@ fun CloudSocialSheet(
                                         )
                                     }
                                     Text(
-                                        text = formatInr(debt.amountRupees),
+                                        text = "${debt.currencyCode} ${debt.amountRupees}",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (debt.iAmCreditor) colors.green else colors.red
                                     )
+                                }
+                                if (debt.status != "cancelled") {
+                                    var correction by remember(debt.id) { mutableStateOf<String?>(null) }
+                                    debt.corrections.forEach { c ->
+                                        Text("${debt.currencyCode} ${c.from / 100.0} → ${c.to / 100.0} · ${c.status}")
+                                        if (!c.mine && c.status == "pending") androidx.compose.material3.TextButton(onClick = {
+                                            onRespondSharedDebt(debt.id, "proposal", "accept", c.id)
+                                        }) { Text("Accept correction") }
+                                    }
+                                    androidx.compose.material3.TextButton(onClick = { correction = "" }) { Text("Propose correction") }
+                                    correction?.let { value ->
+                                        androidx.compose.material3.AlertDialog(onDismissRequest = { correction = null },
+                                            title = { Text("Propose a corrected amount") },
+                                            text = { androidx.compose.material3.OutlinedTextField(value, { correction = it },
+                                                label = { Text(debt.currencyCode) }, singleLine = true) },
+                                            confirmButton = { androidx.compose.material3.TextButton(enabled = value.matches(Regex("[0-9]{1,12}(\\.[0-9]{1,2})?")) && (value.toDoubleOrNull() ?: 0.0) > 0,
+                                                onClick = { onRespondSharedDebt(debt.id, "proposal", "amount", value); correction = null }) { Text("Propose") } },
+                                            dismissButton = { androidx.compose.material3.TextButton(onClick = { correction = null }) { Text("Cancel") } })
+                                    }
                                 }
                                 if (debt.status == "pending") {
                                     Spacer(modifier = Modifier.height(10.dp))
@@ -433,10 +455,37 @@ fun CloudSocialSheet(
                                         )
                                     }
                                     Text(
-                                        text = formatInr(s.amountRupees),
+                                        text = "${s.currencyCode} ${s.amountRupees}",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = colors.blue
                                     )
+                                }
+                                if (s.status == "confirmed") {
+                                    val peer = if (s.iAmPayer) s.receiverUserId else s.payerUserId
+                                    val peerId = socialState.connections.find { it.userId == peer }?.publicId
+                                    val person = ledger.people.find { it.publicId.isNotBlank() && it.publicId == peerId }
+                                    if (person != null) {
+                                        val recorded = ledger.debts.filter { it.personId == person.id && it.currencyCode == s.currencyCode }
+                                        val sameRequest = recorded.find { it.sharedPaymentId == s.id || com.example.data.sharedEntryId(account, it.id) == s.id }
+                                        if (sameRequest != null) Text("Recorded in your ledger") else {
+                                            var review by remember(s.id) { mutableStateOf(false) }
+                                            val matches = recorded.filter { it.sharedPaymentId.isBlank() && it.date == s.paidOn &&
+                                                it.dir == (if (s.iAmPayer) "i_returned" else "they_returned") &&
+                                                com.example.data.minorUnits(it.amount) == s.amountMinor }
+                                            androidx.compose.material3.TextButton(onClick = { review = true }) {
+                                                Text(if (matches.isEmpty()) "Record in my ledger" else "Review possible matching payment")
+                                            }
+                                            if (review) AlertDialog(onDismissRequest = { review = false }, title = { Text("Match this payment?") },
+                                                text = { Column {
+                                                    Text("Choose a payment you already recorded, or keep this as a separate transfer.")
+                                                    matches.forEach { match -> androidx.compose.material3.TextButton(onClick = {
+                                                        onMatch(s, person, match.id); review = false
+                                                    }) { Text("${match.date} · ${match.note.ifBlank { match.id }}") } }
+                                                } },
+                                                confirmButton = { androidx.compose.material3.TextButton(onClick = { onMatch(s, person, null); review = false }) { Text("Record separately") } },
+                                                dismissButton = { androidx.compose.material3.TextButton(onClick = { review = false }) { Text("Later") } })
+                                        }
+                                    }
                                 }
                                 if (s.status == "pending") {
                                     Spacer(modifier = Modifier.height(10.dp))

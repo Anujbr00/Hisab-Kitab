@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface HisabDao {
 
+    @Query("UPDATE people SET publicId = :publicId, verified = 1 WHERE id = :person AND NOT EXISTS (SELECT 1 FROM people WHERE publicId = :publicId AND id != :person)")
+    suspend fun linkContact(person: String, publicId: String): Int
+
     // People
     @Query("SELECT * FROM people ORDER BY createdAt ASC")
     fun observePeople(): Flow<List<PersonEntity>>
@@ -22,6 +25,9 @@ interface HisabDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPeople(people: List<PersonEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun mergePeople(people: List<PersonEntity>)
 
     @Query("UPDATE people SET avatarPreset = :preset, avatarPhotoPath = :photoPath WHERE id = :id")
     suspend fun updatePersonAvatar(id: String, preset: String, photoPath: String)
@@ -41,6 +47,9 @@ interface HisabDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDebts(debts: List<DebtEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun mergeDebts(debts: List<DebtEntity>)
 
     @Query("UPDATE debts SET verifiedStatus = :status WHERE id = :id")
     suspend fun updateDebtStatus(id: String, status: String)
@@ -64,11 +73,23 @@ interface HisabDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExpenses(expenses: List<ExpenseEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun mergeExpenses(expenses: List<ExpenseEntity>)
+
     @Query("DELETE FROM expenses WHERE id = :id")
     suspend fun deleteExpense(id: String)
 
     @Query("DELETE FROM expenses")
     suspend fun clearExpenses()
+
+    @Query("UPDATE subscriptions SET anchorDay=CASE WHEN anchorDay=0 THEN CAST(substr(:expected,9,2) AS INTEGER) ELSE anchorDay END, nextDue=:next WHERE id=:id AND nextDue=:expected")
+    suspend fun moveRenewal(id: String, expected: String, next: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPayment(expense: ExpenseEntity)
+
+    @Query("UPDATE subscriptions SET paused=:paused WHERE id=:id")
+    suspend fun setPaused(id: String, paused: Boolean)
 
     // Subscriptions
     @Query("SELECT * FROM subscriptions ORDER BY nextDue ASC, createdAt ASC")
@@ -80,6 +101,9 @@ interface HisabDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSubscriptions(subs: List<SubscriptionEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun mergeSubscriptions(subs: List<SubscriptionEntity>)
+
     @Update
     suspend fun updateSubscription(sub: SubscriptionEntity)
 
@@ -88,6 +112,9 @@ interface HisabDao {
 
     @Query("DELETE FROM subscriptions")
     suspend fun clearSubscriptions()
+
+    @Query("SELECT * FROM loans WHERE id=:id")
+    suspend fun loanById(id: String): LoanEntity?
 
     // EMI Loans
     @Query("SELECT * FROM loans ORDER BY createdAt ASC")
@@ -98,6 +125,9 @@ interface HisabDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLoans(loans: List<LoanEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun mergeLoans(loans: List<LoanEntity>)
 
     @Update
     suspend fun updateLoan(loan: LoanEntity)
@@ -118,6 +148,9 @@ interface HisabDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGroups(groups: List<GroupEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun mergeGroups(groups: List<GroupEntity>)
+
     @Query("DELETE FROM split_groups WHERE id = :id")
     suspend fun deleteGroup(id: String)
 
@@ -133,6 +166,9 @@ interface HisabDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGroupItems(items: List<GroupItemEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun mergeGroupItems(items: List<GroupItemEntity>)
 
     @Query("DELETE FROM group_items WHERE id = :id")
     suspend fun deleteGroupItem(id: String)

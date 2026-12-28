@@ -18,7 +18,8 @@ data class CloudConnection(
     val publicId: String,
     val displayName: String,
     val status: String,     // accepted | pending | blocked
-    val direction: String   // incoming | outgoing
+    val direction: String,   // incoming | outgoing
+    val lastReminder: CloudDelivery? = null
 )
 
 data class CloudDelivery(
@@ -33,6 +34,8 @@ data class CloudDelivery(
         }
 }
 
+data class Correction(val id: String, val from: Long, val to: Long, val status: String, val mine: Boolean)
+
 data class CloudDebt(
     val id: String,
     val creditorUserId: String,
@@ -45,6 +48,7 @@ data class CloudDebt(
     val status: String, // pending | confirmed | disputed | cancelled
     val createdByMe: Boolean,
     val iAmCreditor: Boolean,
+    val corrections: List<Correction>,
     val delivery: CloudDelivery
 ) {
     val amountRupees: Double get() = amountMinor / 100.0
@@ -74,6 +78,7 @@ data class CloudInboxItem(
     val title: String,
     val subtitle: String,
     val amountMinor: Long,
+    val currencyCode: String,
     val subjectId: String,
     val subjectStatus: String,
     val createdAt: String
@@ -84,8 +89,8 @@ internal object CloudSocialApi {
     private fun enc(value: String): String = URLEncoder.encode(value.trim(), "UTF-8")
 
     private fun deliveryOf(obj: JSONObject?): CloudDelivery = CloudDelivery(
-        deliveredAt = obj?.optString("delivered_at").orEmpty(),
-        openedAt = obj?.optString("opened_at").orEmpty()
+        deliveredAt = obj?.takeUnless { it.isNull("delivered_at") }?.getString("delivered_at").orEmpty(),
+        openedAt = obj?.takeUnless { it.isNull("opened_at") }?.getString("opened_at").orEmpty()
     )
 
     suspend fun lookupUser(token: String, query: String): CloudUserLookup {
@@ -110,7 +115,8 @@ internal object CloudSocialApi {
                         publicId = o.optString("public_id"),
                         displayName = o.optString("display_name"),
                         status = o.optString("status"),
-                        direction = o.optString("direction")
+                        direction = o.optString("direction"),
+                        lastReminder = o.optJSONObject("last_reminder")?.let(::deliveryOf)
                     )
                 )
             }
@@ -139,13 +145,13 @@ internal object CloudSocialApi {
                 val o = arr.getJSONObject(i)
                 val cred = o.optString("creditor_user_id")
                 val debt = o.optString("debtor_user_id")
-                val author = o.optString("created_by_user_id")
+                val author = o.optString("author_user_id", o.optString("created_by_user_id"))
                 add(
                     CloudDebt(
                         id = o.getString("id"),
                         creditorUserId = cred,
                         debtorUserId = debt,
-                        counterpartyName = o.optString("counterparty_display_name")
+                        counterpartyName = o.optJSONObject("counterparty")?.optString("display_name").orEmpty().ifBlank { o.optString("counterparty_display_name") }
                             .ifBlank { o.optString("counterparty_name") },
                         amountMinor = o.optLong("amount_minor"),
                         currencyCode = o.optString("currency_code", "INR"),
@@ -154,6 +160,11 @@ internal object CloudSocialApi {
                         status = o.optString("status", "pending"),
                         createdByMe = author == myUserId || o.optBoolean("created_by_me", false),
                         iAmCreditor = cred == myUserId,
+                        corrections = o.optJSONArray("proposals")?.let { history ->
+                            (0 until history.length()).map { n -> history.getJSONObject(n).let { p ->
+                                Correction(p.getString("id"), p.getLong("from"), p.getLong("to"), p.getString("status"), p.getString("proposer") == myUserId)
+                            } }
+                        }.orEmpty(),
                         delivery = deliveryOf(o.optJSONObject("delivery"))
                     )
                 )
@@ -167,15 +178,17 @@ internal object CloudSocialApi {
         iAmCreditor: Boolean,
         amountRupees: Double,
         note: String,
-        entryDate: String
+        entryDate: String,
+        currency: AppCurrency,
+        requestId: String = UUID.randomUUID().toString()
     ) {
         val minor = (amountRupees * 100.0).roundToLong().coerceAtLeast(1L)
         val body = JSONObject()
-            .put("id", UUID.randomUUID().toString())
+            .put("id", requestId)
             .put("counterparty_user_id", counterpartyUserId)
             .put("i_am_creditor", iAmCreditor)
             .put("amount_minor", minor)
-            .put("currency_code", "INR")
+            .put("currency_code", currency.code)
             .put("entry_date", entryDate)
         if (note.isNotBlank()) body.put("note", note.trim())
         AccountApi.request("cloud/debts", body = body, token = token)
@@ -189,6 +202,10 @@ internal object CloudSocialApi {
         note: String = ""
     ) {
         val body = JSONObject()
+        if (action == "proposal") {
+            if (reasonCode == "accept") body.put("accept_id", note)
+            else body.put("amount_minor", minorUnits(note.toDouble()))
+        }
         if (action == "dispute") {
             body.put("reason_code", reasonCode)
             if (note.isNotBlank()) body.put("note", note.trim())
@@ -204,13 +221,13 @@ internal object CloudSocialApi {
                 val o = arr.getJSONObject(i)
                 val payer = o.optString("payer_user_id")
                 val receiver = o.optString("receiver_user_id")
-                val author = o.optString("created_by_user_id")
+                val author = o.optString("author_user_id", o.optString("created_by_user_id"))
                 add(
                     CloudSettlement(
                         id = o.getString("id"),
                         payerUserId = payer,
                         receiverUserId = receiver,
-                        counterpartyName = o.optString("counterparty_display_name")
+                        counterpartyName = o.optJSONObject("counterparty")?.optString("display_name").orEmpty().ifBlank { o.optString("counterparty_display_name") }
                             .ifBlank { o.optString("counterparty_name") },
                         amountMinor = o.optLong("amount_minor"),
                         currencyCode = o.optString("currency_code", "INR"),
@@ -232,15 +249,17 @@ internal object CloudSocialApi {
         iAmPayer: Boolean,
         amountRupees: Double,
         note: String,
-        paidOn: String
+        paidOn: String,
+        currency: AppCurrency,
+        requestId: String = UUID.randomUUID().toString()
     ) {
         val minor = (amountRupees * 100.0).roundToLong().coerceAtLeast(1L)
         val body = JSONObject()
-            .put("id", UUID.randomUUID().toString())
+            .put("id", requestId)
             .put("counterparty_user_id", counterpartyUserId)
             .put("i_am_payer", iAmPayer)
             .put("amount_minor", minor)
-            .put("currency_code", "INR")
+            .put("currency_code", currency.code)
             .put("paid_on", paidOn)
         if (note.isNotBlank()) body.put("note", note.trim())
         AccountApi.request("cloud/settlements", body = body, token = token)
@@ -273,6 +292,7 @@ internal object CloudSocialApi {
                 val title = o.optString("title").ifBlank {
                     when (itemType) {
                         "connection_request" -> "Connection request"
+                        "payment_reminder" -> "Payment reminder"
                         "debt" -> "Shared debt"
                         "settlement" -> "Shared settlement"
                         else -> "Inbox update"
@@ -290,6 +310,7 @@ internal object CloudSocialApi {
                         title = title,
                         subtitle = subtitle,
                         amountMinor = amountMinor,
+                        currencyCode = subject?.optString("currency_code").orEmpty(),
                         subjectId = subject?.optString("id").orEmpty().ifBlank { o.optString("subject_id") },
                         subjectStatus = subject?.optString("status").orEmpty(),
                         createdAt = o.optString("created_at")

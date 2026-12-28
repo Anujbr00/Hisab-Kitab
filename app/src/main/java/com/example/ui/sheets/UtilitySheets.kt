@@ -73,6 +73,8 @@ import com.example.ui.components.SegmentedControl
 import com.example.ui.components.SettingSwitch
 import com.example.ui.components.VerifiedTick
 import com.example.ui.theme.HisabTheme
+import com.example.data.personalNet
+import com.example.data.shares
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -135,7 +137,7 @@ fun NewPersonSheet(
         avatarPreset
     }
     val previewPhoto = if (verified) "" else avatarPhotoPath
-    val canSave = name.isNotBlank() && (!verified || publicId.trim().length >= 4)
+    val canSave = name.isNotBlank() && (!verified || (isSignedIn && !lookupBusy && lookupSuccessName != null))
 
     if (showScanner) {
         QrScannerSheet(
@@ -543,15 +545,15 @@ fun UpiIdSheet(
 @Composable
 fun GroupItemDetailSheet(
     item: GroupItemEntity,
+    hideAmounts: Boolean,
     onDismiss: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = HisabTheme.colors
-    val splitCount = item.splitWith.size.coerceAtLeast(1)
-    val each = if (item.mode == "loan") item.amount else item.amount / splitCount
-    val lent = if (item.paidBy == "You") {
-        if (item.mode == "loan") item.amount else item.amount - each
-    } else -each
+    val lent = item.personalNet()
+    val currency = com.example.data.AppCurrency.entries.firstOrNull { it.code == item.currencyCode }
+        ?: com.example.data.CurrencyConfig.current
+    fun money(value: Double) = formatInr(value, hideAmounts, cur = currency)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -561,19 +563,19 @@ fun GroupItemDetailSheet(
         Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text(item.category.ifBlank { "Expense" }, style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(6.dp))
-            Text("${item.paidBy} paid ${formatInr(item.amount)}, ${item.dateLabel}", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+            Text("${item.paidBy} paid ${money(item.amount)}, ${item.dateLabel}", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
             Spacer(modifier = Modifier.height(12.dp))
             Text(if (lent >= 0) "You lent" else "You owe", style = MaterialTheme.typography.labelLarge, color = if (lent >= 0) colors.green else colors.red)
-            Text(formatInr(abs(lent)), style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"), color = colors.text)
+            Text(money(abs(lent)), style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"), color = colors.text)
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = if (item.mode == "loan") "Direct loan with ${item.splitWith.joinToString(", ")}"
-                else "Split equally, ${formatInr(each)} each · ${item.splitWith.joinToString(", ")}",
+                else item.shares().entries.joinToString("\n") { (member, minor) -> "$member  ${money(minor / 100.0)}" },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textMuted
             )
             Spacer(modifier = Modifier.height(20.dp))
-            Button(
+            if (!item.id.startsWith("repayment/")) Button(
                 onClick = { onDelete(); onDismiss() },
                 shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.redSoft, contentColor = colors.red),
@@ -725,19 +727,23 @@ fun ResetConfirmDialog(
 fun ImportBackupConfirmDialog(
     summaryText: String,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit
+    onConfirm: (Boolean) -> Unit
 ) {
+    var replace by remember { mutableStateOf(false) }
     val colors = HisabTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.card,
         title = { Text("Restore backup?", color = colors.text) },
-        text = { Text(summaryText, color = colors.textMuted) },
+        text = { Column {
+            Text(summaryText, color = colors.textMuted)
+            TextButton(onClick = { replace = !replace }) { Text(if (replace) "Use merge instead" else "Replace entire ledger instead") }
+        } },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(); onDismiss() },
+                onClick = { onConfirm(replace); onDismiss() },
                 modifier = Modifier.testTag("confirm_import_backup_btn")
-            ) { Text("Restore", color = colors.green, fontWeight = FontWeight.Bold) }
+            ) { Text(if (replace) "Confirm replacement" else "Merge backup", color = colors.green, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
             TextButton(

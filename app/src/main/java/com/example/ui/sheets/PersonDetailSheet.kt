@@ -38,6 +38,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +65,11 @@ import kotlin.math.abs
 fun PersonDetailSheet(
     person: PersonEntity,
     debts: List<DebtEntity>,
+    connections: List<com.example.data.CloudConnection>,
+    agreedMinor: Long?,
+    onLink: (com.example.data.CloudConnection) -> Unit,
+    onShare: (DebtEntity) -> Unit,
+    linked: Boolean,
     hideAmounts: Boolean,
     onClose: () -> Unit,
     onAvatarClick: () -> Unit,
@@ -171,6 +178,19 @@ fun PersonDetailSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
+                if (agreedMinor != null) Text("Mutually confirmed  ${formatInr(agreedMinor / 100.0, hideAmounts)}")
+                if (!linked && connections.isNotEmpty()) {
+                    var candidate by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.example.data.CloudConnection?>(null) }
+                    val contacts = connections.filter { it.status == "accepted" && it.publicId.isNotBlank() }
+                    com.example.ui.components.HisabDropdown("Link existing account", contacts.map { "${it.displayName} · ${it.publicId}" },
+                        null, { label -> candidate = contacts.first { "${it.displayName} · ${it.publicId}" == label } })
+                    candidate?.let { c ->
+                        androidx.compose.material3.AlertDialog(onDismissRequest = { candidate = null }, title = { Text("Link ${person.name}?") },
+                            text = { Text("${c.displayName} · ${c.publicId}. No entries will be shared.") },
+                            confirmButton = { androidx.compose.material3.TextButton(onClick = { onLink(c); candidate = null }) { Text("Link") } },
+                            dismissButton = { androidx.compose.material3.TextButton(onClick = { candidate = null }) { Text("Cancel") } })
+                    }
+                }
                 HisabCard(padding = 16.dp, cornerRadius = 20.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -178,7 +198,7 @@ fun PersonDetailSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Confirmed balance", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                            Text("Recorded balance", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (stats.confirmed >= 0) formatInr(stats.confirmed, hideAmounts)
@@ -190,16 +210,19 @@ fun PersonDetailSheet(
                                 color = if (stats.confirmed < 0) colors.red else colors.text
                             )
                         }
-                        if (stats.pending != 0L) {
+                        if (stats.pending != 0.0) {
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("Pending", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
                                 Text(
-                                    text = "+${formatInr(abs(stats.pending), hideAmounts)}",
+                                    text = "${formatInr(stats.pending, hideAmounts, showSign = true)}",
                                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                                     color = colors.textPending
                                 )
                             }
                         }
+                    }
+                    if (linked) connections.firstOrNull { it.publicId == person.publicId }?.lastReminder?.let {
+                        Text("Last reminder · ${it.label}", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
                     }
                     if (canRemind) {
                         Spacer(modifier = Modifier.height(12.dp))
@@ -233,10 +256,7 @@ fun PersonDetailSheet(
                                     modifier = Modifier.padding(end = 2.dp)
                                 )
                                 Text(
-                                    text = stringResource(
-                                        if (person.verified) R.string.reminder_btn_notify
-                                        else R.string.reminder_btn_share_card
-                                    ),
+                                    text = if (linked) "Send reminder" else stringResource(R.string.reminder_btn_share_card),
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (person.verified) colors.blue else colors.text
                                 )
@@ -295,10 +315,12 @@ fun PersonDetailSheet(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "${com.example.data.formatDisplayDate(debt.date)} · ${debt.method} · ${if (isPending) "Pending verification" else "Confirmed"}",
+                                    text = "${com.example.data.formatDisplayDate(debt.date)} · ${debt.method} · ${if (isPending) "Pending verification" else "Recorded"}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.textMuted
                                 )
+                                if (linked) androidx.compose.material3.TextButton(onClick = { onShare(debt) }) { Text("Share this entry") }
+                                if (debt.paymentCurrency.isNotBlank()) Text("Paid ${debt.paymentCurrency} ${debt.paymentAmount}")
                                 if (isPending) {
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

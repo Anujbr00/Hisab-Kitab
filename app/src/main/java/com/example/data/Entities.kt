@@ -70,6 +70,7 @@ val DefaultCategories: List<ExpenseCategory> = listOf(
     ExpenseCategory("subscriptions", "Subscriptions", CatSubscriptions, Icons.Outlined.Subscriptions),
     ExpenseCategory("emi", "EMI Loans", CatEmi, Icons.Outlined.CreditCard),
     ExpenseCategory("shopping", "Shopping", CatShopping, Icons.Outlined.ShoppingBag),
+    ExpenseCategory("card_payment", "Credit card payment", CatOther, Icons.Outlined.CreditCard),
     ExpenseCategory("other", "Other", CatOther, Icons.Outlined.Category)
 )
 
@@ -134,7 +135,12 @@ data class DebtEntity(
     val method: String = "UPI",
     /** "confirmed" or "pending" */
     val verifiedStatus: String = "confirmed",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @androidx.room.ColumnInfo(defaultValue = "''") val currencyCode: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "''") val paymentCurrency: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "0") val paymentAmount: Double = 0.0,
+    @androidx.room.ColumnInfo(defaultValue = "''") val sharedPaymentId: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "''") val allocationJson: String = ""
 )
 
 @Entity(tableName = "expenses")
@@ -146,7 +152,9 @@ data class ExpenseEntity(
     val categoryId: String,
     val note: String,
     val method: String = "UPI",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @androidx.room.ColumnInfo(defaultValue = "''") val currencyCode: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "0") val principalPaid: Double = 0.0
 )
 
 @Entity(tableName = "subscriptions")
@@ -159,7 +167,9 @@ data class SubscriptionEntity(
     /** ISO yyyy-MM-dd */
     val nextDue: String,
     val paused: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @androidx.room.ColumnInfo(defaultValue = "''") val currencyCode: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "0") val anchorDay: Int = 0
 )
 
 @Entity(tableName = "loans")
@@ -172,7 +182,10 @@ data class LoanEntity(
     /** ISO yyyy-MM-dd */
     val firstEmiDate: String,
     val paidCount: Int = 0,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @androidx.room.ColumnInfo(defaultValue = "''") val currencyCode: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "''") val lenderSchedule: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "0") val installmentPaid: Double = 0.0
 )
 
 @Entity(tableName = "split_groups")
@@ -184,7 +197,10 @@ data class GroupEntity(
     /** Comma-delimited member names stored cleanly without requiring a converter */
     val membersCsv: String,
     val splitPreference: String = "Half each",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @androidx.room.ColumnInfo(defaultValue = "0") val simplify: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "''") val inactiveMembersCsv: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "''") val contactLinks: String = ""
 ) {
     val members: List<String>
         get() = membersCsv.split("||").filter { it.isNotBlank() }
@@ -203,7 +219,9 @@ data class GroupItemEntity(
     /** "||"-delimited member names */
     val splitWithCsv: String,
     val dateLabel: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @androidx.room.ColumnInfo(defaultValue = "''") val currencyCode: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "''") val shareMinorCsv: String = ""
 ) {
     val splitWith: List<String>
         get() = splitWithCsv.split("||").filter { it.isNotBlank() }
@@ -239,13 +257,13 @@ data class UserPrefs(
     val appLockPinHash: String = "",
     val appLockPinSalt: String = "",
     val appLanguage: AppLanguage = AppLanguage.ENGLISH,
-    val autoBillReminders: Boolean = true,
+    val autoBillReminders: Boolean = false,
     val currency: AppCurrency = AppCurrency.INR
 )
 
 data class PersonStats(
-    val confirmed: Long,
-    val pending: Long
+    val confirmed: Double,
+    val pending: Double
 )
 
 data class GroupNetSummary(
@@ -256,14 +274,14 @@ data class GroupNetSummary(
 data class EmiRow(
     val index: Int,
     val date: String,
-    val emi: Long,
-    val principal: Long,
-    val interest: Long,
-    val balance: Long
+    val emi: Double,
+    val principal: Double,
+    val interest: Double,
+    val balance: Double
 )
 
 data class EmiSchedule(
-    val monthlyEmi: Long,
+    val monthlyEmi: Double,
     val rows: List<EmiRow>,
     val payoffDate: String
 )

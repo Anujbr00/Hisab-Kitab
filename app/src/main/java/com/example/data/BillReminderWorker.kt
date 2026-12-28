@@ -49,13 +49,13 @@ class BillReminderWorker(
 
         ensureChannel(ctx)
 
-        subs.filter { !it.paused }.forEach { sub ->
+        subs.filter { !it.paused && it.currencyCode.isNotBlank() }.forEach { sub ->
             val days = daysUntilIso(sub.nextDue) ?: return@forEach
             if (days <= REMIND_WINDOW_DAYS) {
                 val dedupKey = "sub_${sub.id}_${sub.nextDue}"
                 if (dedupKey !in sentKeys) {
                     val title = "${sub.name} renewal ${duePhrase(days)}"
-                    val body = "${formatInr(sub.amount)} due on ${formatDisplayDate(sub.nextDue)}."
+                    val body = "${formatInr(sub.amount, userPrefs.hideAmounts, cur = AppCurrency.entries.firstOrNull { it.code == sub.currencyCode } ?: userPrefs.currency)} due on ${formatDisplayDate(sub.nextDue)}."
                     if (postNotification(ctx, dedupKey.hashCode(), title, body)) {
                         sentKeys.add(dedupKey)
                         newlySent.add(dedupKey)
@@ -64,15 +64,15 @@ class BillReminderWorker(
             }
         }
 
-        loans.forEach { loan ->
-            val schedule = computeEmiSchedule(loan.principal, loan.rate, loan.tenure, loan.firstEmiDate)
+        loans.filter { it.currencyCode.isNotBlank() }.forEach { loan ->
+            val schedule = loan.schedule()
             val nextRow = schedule.rows.getOrNull(loan.paidCount) ?: return@forEach
             val days = daysUntilIso(nextRow.date) ?: return@forEach
             if (days <= REMIND_WINDOW_DAYS) {
                 val dedupKey = "emi_${loan.id}_${nextRow.index}_${nextRow.date}"
                 if (dedupKey !in sentKeys) {
                     val title = "${loan.name} EMI #${nextRow.index} ${duePhrase(days)}"
-                    val body = "${formatInr(nextRow.emi)} due on ${formatDisplayDate(nextRow.date)}."
+                    val body = "${formatInr(nextRow.emi - loan.installmentPaid, userPrefs.hideAmounts, cur = AppCurrency.entries.firstOrNull { it.code == loan.currencyCode } ?: userPrefs.currency)} due on ${formatDisplayDate(nextRow.date)}."
                     if (postNotification(ctx, dedupKey.hashCode(), title, body)) {
                         sentKeys.add(dedupKey)
                         newlySent.add(dedupKey)

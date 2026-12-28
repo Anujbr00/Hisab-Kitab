@@ -50,6 +50,7 @@ jobs:
 
       - name: Build signed release APK
         env:
+          HISAB_RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           STORE_PASSWORD: ${{ secrets.KS_PASS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASS }}
         run: gradle assembleRelease --no-build-cache

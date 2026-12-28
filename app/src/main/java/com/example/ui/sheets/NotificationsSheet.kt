@@ -1,5 +1,6 @@
 package com.example.ui.sheets
 
+import com.example.data.schedule
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -85,7 +86,7 @@ fun countActiveNotifications(
         !sub.paused && (daysUntilIso(sub.nextDue)?.let { it <= 7 } == true)
     }
     val dueEmis = state.loans.count { loan ->
-        val next = computeEmiSchedule(loan.principal, loan.rate, loan.tenure, loan.firstEmiDate)
+        val next = loan.schedule()
             .rows.getOrNull(loan.paidCount)
         next != null && (daysUntilIso(next.date)?.let { it <= 7 } == true)
     }
@@ -131,7 +132,7 @@ fun NotificationsSheet(
                 AppNotificationEntry(
                     id = "inbox_${item.id}",
                     title = item.title.ifBlank { "Cloud update" },
-                    subtitle = item.subtitle.ifBlank { formatInr(item.amountMinor / 100.0, hide) },
+                    subtitle = if (hide) "Private update" else item.subtitle.ifBlank { "${item.currencyCode} ${item.amountMinor / 100.0}" },
                     badge = if (unread) "New" else item.subjectStatus.replaceFirstChar { it.uppercase() },
                     badgeColor = if (unread) colors.blue else colors.textMuted,
                     badgeBg = if (unread) colors.blueSoft else colors.card2,
@@ -171,7 +172,7 @@ fun NotificationsSheet(
         // Upcoming or overdue EMIs (within 7 days)
         state.loans
             .mapNotNull { loan ->
-                val row = computeEmiSchedule(loan.principal, loan.rate, loan.tenure, loan.firstEmiDate)
+                val row = loan.schedule()
                     .rows.getOrNull(loan.paidCount) ?: return@mapNotNull null
                 val days = daysUntilIso(row.date) ?: return@mapNotNull null
                 if (days > 7) return@mapNotNull null

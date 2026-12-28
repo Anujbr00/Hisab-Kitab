@@ -64,6 +64,24 @@ class LedgerSync internal constructor(
         }
     }
 
+    private fun normalize(table: String, row: JSONObject?): JSONObject? = row?.apply {
+        if (table == "subscriptions" && !has("anchorDay")) put("anchorDay", 0)
+        if (table == "group_items" && !has("shareMinorCsv")) put("shareMinorCsv", "")
+        if (table == "split_groups" && !has("simplify")) put("simplify", 0)
+        if (table == "split_groups" && !has("inactiveMembersCsv")) put("inactiveMembersCsv", "")
+        if (table == "split_groups" && !has("contactLinks")) put("contactLinks", "")
+        if (table == "debts" && !has("paymentCurrency")) put("paymentCurrency", "")
+        if (table == "debts" && !has("paymentAmount")) put("paymentAmount", 0.0)
+        if (table == "debts" && !has("sharedPaymentId")) put("sharedPaymentId", "")
+        if (table == "debts" && !has("allocationJson")) put("allocationJson", "")
+        if (table == "people" && !has("publicId")) put("publicId", "")
+        if (table in listOf("expenses", "debts", "subscriptions", "loans", "group_items") && !has("currencyCode"))
+            put("currencyCode", "")
+        if (table == "expenses" && !has("principalPaid")) put("principalPaid", 0)
+        if (table == "loans" && !has("lenderSchedule")) put("lenderSchedule", "")
+        if (table == "loans" && !has("installmentPaid")) put("installmentPaid", 0)
+    }
+
     private fun canonical(row: JSONObject?): String? = row?.let {
         val ordered = JSONObject()
         for (key in it.keys().asSequence().sorted()) ordered.put(key, it.get(key))
@@ -98,7 +116,7 @@ class LedgerSync internal constructor(
     private data class Base(val revision: Long, val row: String?)
     private fun base(db: SupportSQLiteDatabase, id: String): Base =
         db.query("SELECT revision,row_json FROM mobile_sync WHERE id=?", arrayOf(id)).use {
-            if (it.moveToFirst()) Base(it.getLong(0), it.getString(1)) else Base(0, null)
+            if (it.moveToFirst()) Base(it.getLong(0), canonical(normalize(id.substringBefore('/'), it.getString(1)?.let(::JSONObject)))) else Base(0, null)
         }
 
     private fun remember(db: SupportSQLiteDatabase, id: String, revision: Long, row: JSONObject?) {
@@ -108,6 +126,37 @@ class LedgerSync internal constructor(
             put("row_json", canonical(row))
         }
         db.insert("mobile_sync", SQLiteDatabase.CONFLICT_REPLACE, values)
+    }
+
+    suspend fun queueShare(path: String, payload: JSONObject) {
+        require(path == "cloud/debts" || path == "cloud/settlements")
+        transaction { db ->
+            db.execSQL("CREATE TABLE IF NOT EXISTS share_queue (id TEXT PRIMARY KEY, path TEXT NOT NULL, payload TEXT NOT NULL)")
+            db.execSQL("INSERT OR IGNORE INTO share_queue VALUES (?,?,?)",
+                arrayOf(payload.getString("id"), path, payload.toString()))
+        }
+    }
+
+    suspend fun sendQueued() = lock.withLock {
+        val token = prefs.tokenFor(account) ?: return@withLock
+        val requests = transaction { db ->
+            db.execSQL("CREATE TABLE IF NOT EXISTS share_queue (id TEXT PRIMARY KEY, path TEXT NOT NULL, payload TEXT NOT NULL)")
+            db.query("SELECT id,path,payload FROM share_queue ORDER BY rowid").use { cursor ->
+                buildList { while (cursor.moveToNext()) add(Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2))) }
+            }
+        }
+        for ((id, path, body) in requests) {
+            api.request(path, JSONObject(body), token)
+            transaction { it.delete("share_queue", "id=?", arrayOf(id)) }
+        }
+    }
+
+    suspend fun guestCounts(): String = guest.withTransaction {
+        val db = guest.openHelper.readableDatabase
+        tables.joinToString(", ") { table ->
+            val size = db.query("SELECT COUNT(*) FROM $table").use { it.moveToFirst(); it.getInt(0) }
+            "$size ${table.replace('_', ' ')}"
+        }
     }
 
     suspend fun synchronize(resolve: String? = null, keepDevice: Boolean = false) = lock.withLock {
@@ -127,7 +176,7 @@ class LedgerSync internal constructor(
                         val old = base(db, key)
                         val revision = record.getLong("revision")
                         if (revision > old.revision) {
-                            val remote = record.optJSONObject("payload")?.getJSONObject("row")
+                            val remote = normalize(table, record.optJSONObject("payload")?.getJSONObject("row"))
                             val device = canonical(rows(db, table, id).firstOrNull())
                             val conflict = device != old.row && device != canonical(remote)
                             if (conflict && resolution != key) throw LedgerConflict(key)
@@ -189,8 +238,34 @@ class LedgerSync internal constructor(
             if (setting(db, "imported") != null) return@transaction false
             val prefix = UUID.randomUUID().toString() + "-"
             for ((table, entries) in source) for (row in entries) {
+                val originalId = row.getString("id")
                 for (key in listOf("id", "personId", "groupId")) {
                     if (row.has(key)) row.put(key, prefix + row.getString(key))
+                }
+                if (table == "expenses") {
+                    for ((kind, parents) in listOf("emi" to "loans", "sub" to "subscriptions")) {
+                        if (source.getValue(parents).none { originalId.startsWith("${kind}_${it.getString("id")}_") }) continue
+                        row.put("id", "${kind}_" + prefix + originalId.removePrefix("${kind}_"))
+                    }
+                }
+                if (table == "debts") {
+                    row.put("sharedPaymentId", "")
+                    if (row.optString("allocationJson").isNotBlank()) {
+                        val old = JSONObject(row.getString("allocationJson"))
+                        val copied = JSONObject()
+                        for (key in old.keys()) {
+                            val parts = key.split('/')
+                            val mapped = if (parts.size == 3 && parts.first() == "group")
+                                "group/$prefix${parts[1]}/$prefix${parts[2]}" else prefix + key
+                            copied.put(mapped, old.getLong(key))
+                        }
+                        row.put("allocationJson", copied.toString())
+                    }
+                }
+                if (table == "split_groups" && row.optString("contactLinks").isNotBlank()) {
+                    val links = JSONObject(row.getString("contactLinks"))
+                    for (member in links.keys().asSequence().toList()) links.put(member, prefix + links.getString(member))
+                    row.put("contactLinks", links.toString())
                 }
                 write(db, table, row.getString("id"), row)
             }

@@ -45,6 +45,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.restorePreview
+import com.example.data.inCurrency
+import com.example.data.unassignedEntries
 import com.example.data.AddMode
 import com.example.data.BackupManager
 import com.example.data.BillReminderWorker
@@ -132,7 +135,7 @@ class MainActivity : FragmentActivity() {
                     appLanguage = state.prefs.appLanguage,
                     appCurrency = state.prefs.currency
                 ) {
-                    HisabKitabApp(vm = vm)
+                    HisabKitabApp(vm = vm, account = selected)
                 }
             }
         }
@@ -140,8 +143,11 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-fun HisabKitabApp(vm: HisabViewModel) {
-    val state by vm.uiState.collectAsStateWithLifecycle()
+fun HisabKitabApp(vm: HisabViewModel, account: String) {
+    val fullState by vm.uiState.collectAsStateWithLifecycle()
+    val state = remember(fullState) { fullState.inCurrency(fullState.prefs.currency.code) }
+    val unresolved = remember(fullState) { fullState.unassignedEntries() }
+    var reviewCurrency by remember { mutableStateOf(false) }
     val toast by vm.toast.collectAsStateWithLifecycle()
     val plane by vm.planeEvent.collectAsStateWithLifecycle()
     val authError by vm.authError.collectAsStateWithLifecycle()
@@ -150,12 +156,16 @@ fun HisabKitabApp(vm: HisabViewModel) {
     val context = LocalContext.current
     val colors = HisabTheme.colors
 
+    var chooseBackupProtection by remember { mutableStateOf(false) }
+    var exportKey by remember { mutableStateOf<String?>(null) }
+    var exportPrepared by remember { mutableStateOf(false) }
+    val lockedBackup by vm.lockedBackup.collectAsStateWithLifecycle()
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        if (uri != null) {
-            vm.exportBackupToUri(context.contentResolver, uri)
-        }
+        if (uri != null && exportPrepared) vm.exportBackupToUri(context.contentResolver, uri, exportKey)
+        exportKey = null
+        exportPrepared = false
     }
 
     val importBackupLauncher = rememberLauncherForActivityResult(
@@ -266,6 +276,58 @@ fun HisabKitabApp(vm: HisabViewModel) {
         }
     }
 
+    if (!state.isReady) return
+        if (state.isReady && state.prefs.appLockEnabled && !isUnlocked && state.prefs.appLockPinHash.isNotBlank()) {
+            AppLockScreen(
+                pinHash = state.prefs.appLockPinHash,
+                pinSalt = state.prefs.appLockPinSalt,
+                biometricEnabled = state.prefs.appLockBiometric,
+                onUnlocked = { isUnlocked = true }
+            )
+            return
+        }
+
+    var manualCheck by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var release by remember { mutableStateOf<com.example.data.ReleaseUpdates.Release?>(null) }
+    androidx.compose.runtime.LaunchedEffect(manualCheck) {
+        try {
+            release = com.example.data.ReleaseUpdates.check(context, manualCheck > 0)
+            if (manualCheck > 0 && release == null) vm.showToast("You are up to date")
+        } catch (e: java.io.IOException) {
+            if (manualCheck > 0) vm.showToast("Could not check for updates")
+        } catch (e: IllegalStateException) {
+            if (manualCheck > 0) vm.showToast("Release service unavailable")
+        } catch (e: org.json.JSONException) {
+            if (manualCheck > 0) vm.showToast("Could not read release information")
+        }
+    }
+    val editorOpen = showAddEntry || showRecordReturn || showNewSub || showNewEmi || showGroupAddTx ||
+        showNewGroup || showNewPerson || showCloudSocial || activeGroupId != null || activePersonId != null ||
+        showAuthScreen || showProfile || pinSetupMode != null || chooseBackupProtection || reviewCurrency ||
+        pendingImportBackup != null || lockedBackup != null || showPeopleQrScanner
+    if (!editorOpen && (state.activeTab == MainTab.HOME || (showSettings && manualCheck > 0))) release?.let { update ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { release = null },
+            title = { androidx.compose.material3.Text("HisabKitab ${update.tag} is available") },
+            text = { androidx.compose.material3.Text("Download the signed APK from GitHub to update this installation.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                release = null
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(update.download))) }.onFailure { vm.showToast("No download handler available") }
+            }) { androidx.compose.material3.Text("Download update") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { release = null }) { androidx.compose.material3.Text("Later") } })
+    }
+    if (chooseBackupProtection) com.example.ui.components.BackupPasswordDialog(true, { chooseBackupProtection = false }) { key ->
+        chooseBackupProtection = false
+        exportKey = key
+        exportPrepared = true
+        exportBackupLauncher.launch(BackupManager.suggestedFileName())
+    }
+    if (lockedBackup != null) com.example.ui.components.BackupPasswordDialog(false, vm::dismissLockedBackup) { key ->
+        if (key != null) vm.unlockBackup(key)
+    }
+    if (reviewCurrency) com.example.ui.components.CurrencyReview(unresolved, state.prefs.currency,
+        { reviewCurrency = false }, vm::assignCurrency)
+
     val activePerson = state.people.find { it.id == activePersonId }
     val activeGroup = state.groups.find { it.id == activeGroupId }
 
@@ -301,6 +363,10 @@ fun HisabKitabApp(vm: HisabViewModel) {
             ) { tab ->
                 when (tab) {
                     MainTab.HOME -> HomeScreen(
+                        fullState = fullState, onCurrency = vm::setCurrency, onReviewShared = { showCloudSocial = true },
+                        reviewCount = cloudSocialState.sharedDebts.count { it.status == "disputed" || (it.status == "pending" && !it.createdByMe) } +
+                            cloudSocialState.sharedSettlements.count { it.status == "disputed" || (it.status == "pending" && !it.createdByMe) },
+                        unresolvedCount = unresolved.size, onReviewCurrency = { reviewCurrency = true },
                         state = state,
                         onTogglePrivacy = vm::toggleHideAmounts,
                         onOpenSettings = { showSettings = true },
@@ -327,6 +393,8 @@ fun HisabKitabApp(vm: HisabViewModel) {
                             if (state.billsTab == BillsTab.SUBS) showNewSub = true else showNewEmi = true
                         },
                         onMarkSubPaid = vm::markSubscriptionPaid,
+                        onExtraPrincipal = vm::payExtraPrincipal,
+                        onSkipSub = vm::skipRenewal, onReverseSub = vm::reverseRenewal, onReverseEmi = vm::reverseEmi,
                         onToggleSubPaused = vm::toggleSubscriptionPaused,
                         onDeleteSub = vm::deleteSubscription,
                         onMarkEmiPaid = vm::markEmiPaid,
@@ -388,11 +456,14 @@ fun HisabKitabApp(vm: HisabViewModel) {
             val syncStatus by vm.syncStatus.collectAsStateWithLifecycle()
             val conflict by vm.syncConflict.collectAsStateWithLifecycle()
             SettingsScreen(
+                onCheckUpdates = { manualCheck++ },
+                unresolvedCount = unresolved.size,
+                onReviewCurrency = { reviewCurrency = true },
                 syncStatus = syncStatus,
                 conflict = conflict,
                 onSync = { vm.syncLedger() },
                 onResolve = { vm.syncLedger(conflict, it) },
-                onImportGuest = vm::importGuestLedger,
+                onImportGuest = vm::importGuestLedger, guestCounts = vm::guestCounts,
                 state = state,
                 onBack = { showSettings = false },
                 onEditName = { showEditName = true },
@@ -407,7 +478,7 @@ fun HisabKitabApp(vm: HisabViewModel) {
                     showExportCsv = true
                 },
                 onExportBackup = {
-                    exportBackupLauncher.launch(BackupManager.suggestedFileName())
+                    chooseBackupProtection = true
                 },
                 onImportBackup = {
                     importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
@@ -532,8 +603,24 @@ fun HisabKitabApp(vm: HisabViewModel) {
             exit = slideOutVertically { it / 5 } + fadeOut()
         ) {
             activePerson?.let { person ->
+                val connection = cloudSocialState.connections.firstOrNull {
+                    it.status == "accepted" && it.publicId.isNotEmpty() && it.publicId == person.publicId
+                }
+                val agreed = connection?.let { peer ->
+                    cloudSocialState.sharedDebts.filter {
+                        it.currencyCode == state.prefs.currency.code && it.status == "confirmed" &&
+                            peer.userId in listOf(it.creditorUserId, it.debtorUserId)
+                    }.sumOf { if (it.iAmCreditor) it.amountMinor else -it.amountMinor } +
+                    cloudSocialState.sharedSettlements.filter {
+                        it.currencyCode == state.prefs.currency.code && it.status == "confirmed" &&
+                            peer.userId in listOf(it.payerUserId, it.receiverUserId)
+                    }.sumOf { if (it.iAmPayer) it.amountMinor else -it.amountMinor }
+                }
                 PersonDetailSheet(
                     person = person,
+                    connections = cloudSocialState.connections, agreedMinor = agreed,
+                    linked = connection != null, onLink = { vm.linkContact(person, it) },
+                    onShare = { entry -> connection?.let { vm.shareEntry(entry, it) } },
                     debts = state.debts,
                     hideAmounts = state.prefs.hideAmounts,
                     onClose = { activePersonId = null },
@@ -557,20 +644,7 @@ fun HisabKitabApp(vm: HisabViewModel) {
                             person = person,
                             debts = state.debts
                         )
-                        if (person.verified) {
-                            if (PaymentReminderHelper.hasNotificationPermission(context)) {
-                                val sent = PaymentReminderHelper.sendAppUserNotification(context, summary)
-                                vm.showToast(
-                                    if (sent) "Reminder notification sent for ${person.name}"
-                                    else "Unable to send notification"
-                                )
-                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                pendingNotificationReminder = summary
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                        } else {
-                            activeReminderCard = summary
-                        }
+                        if (connection == null) activeReminderCard = summary else vm.remindContact(connection)
                     }
                 )
             }
@@ -584,12 +658,14 @@ fun HisabKitabApp(vm: HisabViewModel) {
         ) {
             activeGroup?.let { group ->
                 GroupDetailSheet(
+                    people = state.people, onSaveMembers = vm::updateGroup,
                     group = group,
                     allItems = state.groupItems,
                     activeTab = state.groupDetailTab,
-                    simplifyDebts = state.prefs.simplifyDebts,
+                    simplifyDebts = group.simplify,
+                    suggestions = com.example.data.settlementSuggestions(account, group, state.groupItems, cloudSocialState.sharedDebts, state.debts, state.prefs.currency.code),
                     onSelectTab = vm::selectGroupDetailTab,
-                    onToggleSimplify = vm::toggleSimplifyDebts,
+                    onToggleSimplify = { vm.updateGroup(group.copy(simplify = !group.simplify)) },
                     onClose = { activeGroupId = null },
                     onDeleteGroup = {
                         vm.deleteGroup(group.id)
@@ -621,8 +697,8 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 GroupAddTxSheet(
                     group = group,
                     onClose = { showGroupAddTx = false },
-                    onSave = { mode, title, category, amount, paidBy, splitWith ->
-                        vm.addGroupItem(group.id, mode, title, category, amount, paidBy, splitWith)
+                    onSave = { mode, title, category, amount, paidBy, splitWith, shares ->
+                        vm.addGroupItem(group.id, mode, title, category, amount, paidBy, splitWith, shares)
                     }
                 )
             }
@@ -730,12 +806,8 @@ fun HisabKitabApp(vm: HisabViewModel) {
             )
         }
         if (showRecordReturn && activePerson != null) {
-            RecordReturnSheet(
-                onDismiss = { showRecordReturn = false },
-                onSave = { dir, amt, note ->
-                    vm.saveDebt(activePerson.id, dir, amt, com.example.data.todayIso(), note, "UPI")
-                }
-            )
+            com.example.ui.sheets.RepaymentSheet(activePerson, state.debts, state.prefs.currency,
+                { showRecordReturn = false }, vm::recordRepayment)
         }
         if (showNewSub) {
             NewSubscriptionSheet(
@@ -761,6 +833,7 @@ fun HisabKitabApp(vm: HisabViewModel) {
         activeGroupItem?.let { item ->
             GroupItemDetailSheet(
                 item = item,
+                hideAmounts = state.prefs.hideAmounts,
                 onDismiss = { activeGroupItem = null },
                 onDelete = { vm.deleteGroupItem(item.id) }
             )
@@ -827,7 +900,7 @@ fun HisabKitabApp(vm: HisabViewModel) {
         }
         pendingImportBackup?.let { backup ->
             ImportBackupConfirmDialog(
-                summaryText = backup.summaryText(),
+                summaryText = fullState.restorePreview(backup),
                 onDismiss = vm::cancelImportBackup,
                 onConfirm = vm::confirmImportBackup
             )
@@ -856,16 +929,6 @@ fun HisabKitabApp(vm: HisabViewModel) {
             )
         }
 
-        // App lock screen overlay (sits above all screens when enabled & locked)
-        if (state.isReady && state.prefs.appLockEnabled && !isUnlocked && state.prefs.appLockPinHash.isNotBlank()) {
-            AppLockScreen(
-                pinHash = state.prefs.appLockPinHash,
-                pinSalt = state.prefs.appLockPinSalt,
-                biometricEnabled = state.prefs.appLockBiometric,
-                onUnlocked = { isUnlocked = true }
-            )
-        }
-
         AnimatedVisibility(
             visible = showCloudSocial,
             enter = slideInVertically { it / 5 } + fadeIn(),
@@ -883,6 +946,7 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 onSendSharedDebt = { id, cred, amt, note -> vm.sendSharedDebt(id, cred, amt, note) },
                 onRespondSharedDebt = vm::respondSharedDebt,
                 onSendSharedSettlement = { id, payer, amt, note -> vm.sendSharedSettlement(id, payer, amt, note) },
+                ledger = fullState, account = account, onMatch = vm::matchSettlement,
                 onRespondSharedSettlement = vm::respondSharedSettlement,
                 onOpenInboxItem = vm::openInboxItem
             )

@@ -95,12 +95,16 @@ import com.example.viewmodel.HisabUiState
 
 @Composable
 fun SettingsScreen(
+    onCheckUpdates: () -> Unit,
+    unresolvedCount: Int = 0,
+    onReviewCurrency: () -> Unit = {},
     state: HisabUiState,
     syncStatus: String,
     conflict: String?,
     onSync: () -> Unit,
     onResolve: (Boolean) -> Unit,
     onImportGuest: () -> Unit,
+    guestCounts: suspend () -> String,
     onBack: () -> Unit,
     onEditName: () -> Unit,
     onEditAvatar: () -> Unit,
@@ -196,10 +200,12 @@ fun SettingsScreen(
         )
     }
     if (confirmImport) {
+        var counts by remember { mutableStateOf("") }
+        androidx.compose.runtime.LaunchedEffect(Unit) { counts = guestCounts() }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmImport = false },
             title = { Text("Import guest entries?") },
-            text = { Text("Copy this device’s guest ledger to " + prefs.signedInEmail + ". The guest copy stays on this device.") },
+            text = { Text("Copy this device’s guest ledger to " + prefs.signedInEmail + ". The guest copy stays on this device. No entries will be shared with contacts.\n\n" + counts) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmImport = false; onImportGuest() }) { Text("Import entries") } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmImport = false }) { Text("Cancel") } }
         )
@@ -857,6 +863,8 @@ fun SettingsScreen(
                 StaggeredEntrance(index = 4) {
                     Column {
                 SectionHeader("Your data")
+                androidx.compose.material3.TextButton(onClick = onCheckUpdates) { Text("Check for updates") }
+                if (unresolvedCount > 0) androidx.compose.material3.TextButton(onClick = onReviewCurrency) { Text("Review currency for $unresolvedCount entries") }
                 Spacer(modifier = Modifier.height(8.dp))
 
                 SettingsRow(

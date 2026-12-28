@@ -66,6 +66,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.shares
+import com.example.data.personalNet
 import com.example.data.GroupCategories
 import com.example.data.GroupDetailTab
 import com.example.data.GroupEntity
@@ -86,9 +88,12 @@ import kotlin.math.roundToInt
 @Composable
 fun GroupDetailSheet(
     group: GroupEntity,
+    people: List<com.example.data.PersonEntity>,
+    onSaveMembers: (GroupEntity) -> Unit,
     allItems: List<GroupItemEntity>,
     activeTab: GroupDetailTab,
     simplifyDebts: Boolean,
+    suggestions: List<com.example.data.SettlementSuggestion>,
     onSelectTab: (GroupDetailTab) -> Unit,
     onToggleSimplify: () -> Unit,
     onClose: () -> Unit,
@@ -102,6 +107,8 @@ fun GroupDetailSheet(
     BackHandler(onBack = onClose)
     val colors = HisabTheme.colors
     val clipboard = LocalClipboardManager.current
+    var showMembers by remember { mutableStateOf(false) }
+    if (showMembers) com.example.ui.components.GroupMembership(group, people, onSaveMembers) { showMembers = false }
     val groupItems = allItems.filter { it.groupId == group.id }
     val net = computeGroupNet(group, allItems)
     var expandedMember by remember(group.id) {
@@ -109,17 +116,17 @@ fun GroupDetailSheet(
     }
 
     val heroColor = when {
-        net.total > 0.01 -> colors.green
-        net.total < -0.01 -> colors.red
+        net.total >= 0.01 -> colors.green
+        net.total <= -0.01 -> colors.red
         else -> colors.textMuted
     }
     val heroLabel = when {
-        net.total > 0.01 -> "You get back"
-        net.total < -0.01 -> "You owe"
+        net.total >= 0.01 -> "You get back"
+        net.total <= -0.01 -> "You owe"
         else -> "All square"
     }
     val breakdown = net.owes.entries
-        .filter { abs(it.value) > 0.01 }
+        .filter { abs(it.value) >= 0.01 }
         .joinToString(" · ") { "${it.key} ${formatInr(abs(it.value))}" }
 
     Column(
@@ -165,6 +172,7 @@ fun GroupDetailSheet(
                 Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.action_delete), tint = colors.red)
             }
         }
+        androidx.compose.material3.TextButton(onClick = { showMembers = true }) { Text("Manage members") }
         HorizontalDivider(color = colors.border, thickness = 1.dp)
 
         LazyColumn(
@@ -217,11 +225,7 @@ fun GroupDetailSheet(
                         item {
                             HisabCard(padding = 12.dp) {
                                 groupItems.forEachIndexed { idx, item ->
-                                    val splitCount = item.splitWith.size.coerceAtLeast(1)
-                                    val share = if (item.mode == "loan") item.amount else item.amount / splitCount
-                                    val lent = if (item.paidBy == "You") {
-                                        if (item.mode == "loan") item.amount else item.amount - share
-                                    } else -share
+                                    val lent = item.personalNet()
 
                                     Row(
                                         modifier = Modifier
@@ -245,7 +249,7 @@ fun GroupDetailSheet(
                                             )
                                         }
                                         Text(
-                                            text = "${if (lent >= 0) "You lent" else "You owe"} ${formatInr(abs(lent))}",
+                                            text = if (lent == 0.0) "No balance change" else "${if (lent >= 0) "You lent" else "You owe"} ${formatInr(abs(lent))}",
                                             style = MaterialTheme.typography.labelLarge.copy(
                                                 fontWeight = FontWeight.Bold,
                                                 fontFeatureSettings = "tnum"
@@ -263,7 +267,17 @@ fun GroupDetailSheet(
                 }
 
                 GroupDetailTab.SETTLE -> {
-                    val entries = net.owes.entries.filter { abs(it.value) > 0.01 }
+                    if (simplifyDebts) item {
+                        HisabCard(padding = 14.dp) {
+                            Text("Suggested payments", style = MaterialTheme.typography.titleMedium)
+                            if (suggestions.isEmpty()) Text("No shorter route among confirmed group entries.")
+                            suggestions.forEach { route ->
+                                Text("${route.payer} pays ${route.receiver} ${formatInr(route.minor / 100.0)}")
+                                Text(route.entries.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    val entries = net.owes.entries.filter { abs(it.value) >= 0.01 }
                     if (entries.isEmpty()) {
                         item {
                             HisabCard(padding = 20.dp) {
@@ -400,14 +414,11 @@ fun GroupDetailSheet(
                 }
 
                 GroupDetailTab.TOTALS -> {
-                    val totalSpent = groupItems.sumOf { it.amount }
-                    val myShare = groupItems.sumOf { it ->
-                        if (it.splitWith.contains("You")) {
-                            if (it.mode == "loan") it.amount else it.amount / it.splitWith.size.coerceAtLeast(1)
-                        } else 0.0
-                    }
-                    val myPaid = groupItems.filter { it.paidBy == "You" }.sumOf { it.amount }
-                    val byCat = groupItems.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amount } }
+                    val expenses = groupItems.filter { it.mode == "expense" }
+                    val totalSpent = expenses.sumOf { it.amount }
+                    val myShare = expenses.sumOf { it.shares()["You"] ?: 0L } / 100.0
+                    val myPaid = expenses.filter { it.paidBy == "You" }.sumOf { it.amount }
+                    val byCat = expenses.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amount } }
 
                     item {
                         HisabCard(padding = 16.dp) {
@@ -415,11 +426,11 @@ fun GroupDetailSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Group spent", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
                                     Text(formatInr(totalSpent), style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"), color = colors.text)
-                                    Text("${groupItems.size} expense(s)", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                                    Text("${expenses.size} expense(s)", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Your share", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                                    Text(formatInr(myShare.roundToInt().toDouble()), style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"), color = colors.text)
+                                    Text(formatInr(myShare), style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"), color = colors.text)
                                     Text("You paid ${formatInr(myPaid)}", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                                 }
                             }
@@ -696,7 +707,7 @@ fun NewGroupSheet(
 fun GroupAddTxSheet(
     group: GroupEntity,
     onClose: () -> Unit,
-    onSave: (mode: String, title: String, category: String, amount: Double, paidBy: String, splitWith: List<String>) -> Unit
+    onSave: (mode: String, title: String, category: String, amount: Double, paidBy: String, splitWith: List<String>, shares: List<Long>) -> Unit
 ) {
     BackHandler(onBack = onClose)
     val colors = HisabTheme.colors
@@ -704,12 +715,28 @@ fun GroupAddTxSheet(
     var expr by remember { mutableStateOf("0") }
     var category by remember { mutableStateOf(GroupCategories.first()) }
     var title by remember { mutableStateOf("") }
-    var paidBy by remember { mutableStateOf(group.members.firstOrNull() ?: "You") }
-    var selectedMembers by remember { mutableStateOf(group.members) }
+    val activeMembers = group.members.filter { it !in group.inactiveMembersCsv.split("||") }
+    var paidBy by remember { mutableStateOf(activeMembers.firstOrNull() ?: "You") }
+    var selectedMembers by remember { mutableStateOf(activeMembers) }
     var catMenu by remember { mutableStateOf(false) }
     var paidMenu by remember { mutableStateOf(false) }
 
     val amount = evalMathExpression(expr)
+    var splitMode by remember { mutableStateOf(if (group.splitPreference.contains("ratio", true)) "Ratio" else "Equal") }
+    val weights = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    val exact = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    val orderedMembers = activeMembers.filter { it in selectedMembers }
+    val totalMinor = runCatching { com.example.data.minorUnits(amount) }.getOrDefault(0L)
+    val shares = runCatching {
+        when {
+            orderedMembers.isEmpty() -> emptyList()
+            splitMode == "Amounts" -> orderedMembers.map { com.example.data.minorUnits(exact[it].orEmpty().toDouble()) }
+            else -> com.example.data.allocateShares(totalMinor, orderedMembers.map {
+                if (splitMode == "Ratio") (weights[it] ?: "1").toInt() else 1
+            })
+        }
+    }.getOrDefault(emptyList())
+    val valid = totalMinor > 0 && shares.size == orderedMembers.size && shares.all { it >= 0 } && shares.sum() == totalMinor
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = colors.card,
         unfocusedContainerColor = colors.card,
@@ -804,7 +831,7 @@ fun GroupAddTxSheet(
                     Text(if (mode == "loan") "Lent by" else "Paid by", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
                     com.example.ui.components.HisabDropdown(
                         label = "",
-                        items = group.members,
+                        items = activeMembers,
                         selectedItem = paidBy,
                         onSelect = { paidBy = it },
                         fieldHeightMinDp = 48,
@@ -818,7 +845,7 @@ fun GroupAddTxSheet(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    group.members.forEach { m ->
+                    activeMembers.forEach { m ->
                         val selected = m in selectedMembers
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -848,16 +875,31 @@ fun GroupAddTxSheet(
             }
         }
 
+        if (mode == "expense") {
+            Row { listOf("Equal", "Ratio", "Amounts").forEach { option ->
+                androidx.compose.material3.TextButton(onClick = { splitMode = option }) { Text(if (option == splitMode) "✓ $option" else option) }
+            } }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                orderedMembers.forEachIndexed { i, member ->
+                    if (splitMode == "Equal") Text("$member ${formatInr((shares.getOrNull(i) ?: 0L) / 100.0)}")
+                    else OutlinedTextField(
+                        value = if (splitMode == "Ratio") weights[member] ?: "1" else exact[member].orEmpty(),
+                        onValueChange = { if (splitMode == "Ratio") weights[member] = it else exact[member] = it },
+                        label = { Text("$member · ${formatInr((shares.getOrNull(i) ?: 0L) / 100.0)}") },
+                        singleLine = true, modifier = Modifier.width(145.dp))
+                }
+            }
+        }
         Surface(color = colors.card, border = BorderStroke(1.dp, colors.border)) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                 CalculatorKeypad(onKeyPress = { expr = updateExpr(expr, it) })
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
                     onClick = {
-                        onSave(mode, title, category, amount, paidBy, selectedMembers)
+                        onSave(mode, title, category, amount, paidBy, orderedMembers, if (mode == "loan") emptyList() else shares)
                         onClose()
                     },
-                    enabled = amount > 0.0 && selectedMembers.isNotEmpty(),
+                    enabled = if (mode == "loan") totalMinor > 0 && orderedMembers.size == 1 && paidBy !in orderedMembers else valid,
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryButtonBg,

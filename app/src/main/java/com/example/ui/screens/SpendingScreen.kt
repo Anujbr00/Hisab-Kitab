@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.*
 import com.example.data.categoryById
 import com.example.data.formatInr
 import com.example.data.monthLabel
@@ -64,20 +65,16 @@ fun SpendingScreen(
     val reducedMotion = LocalReducedMotion.current
     val hide = state.prefs.hideAmounts
     val prefix = monthPrefix(state.viewYear, state.viewMonth)
-    val monthExpenses = state.expenses.filter { it.date.startsWith(prefix) }
-    val total = monthExpenses.sumOf { it.amount }
-    var selectedCategoryId by remember(prefix) { mutableStateOf<String?>(null) }
-
+    val report = state.periodReport()
+    val start = report.start
+    val monthExpenses = report.entries
+    val total = report.spending
+    val cashPaid = report.cashPaid
+    var selectedCategoryId by remember(start) { mutableStateOf<String?>(null) }
     val weeklyTotals = MutableList(4) { 0.0 }
     monthExpenses.forEach { e ->
-        val day = e.date.split("-").getOrNull(2)?.toIntOrNull() ?: 1
-        val bucket = when {
-            day <= 7 -> 0
-            day <= 14 -> 1
-            day <= 21 -> 2
-            else -> 3
-        }
-        weeklyTotals[bucket] += e.amount
+        val elapsed = (((isoToUtcMillis(e.date) ?: return@forEach) - (isoToUtcMillis(start) ?: return@forEach)) / 86400000).toInt()
+        weeklyTotals[(elapsed / 7).coerceIn(0, 3)] += e.amount
     }
 
     val byCat = monthExpenses
@@ -136,7 +133,7 @@ fun SpendingScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "${monthExpenses.size} ${if (monthExpenses.size == 1) "entry" else "entries"}",
+                text = "Cash paid ${formatInr(cashPaid, hide)} · From ${formatDisplayDate(start)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textMuted
             )
@@ -151,7 +148,7 @@ fun SpendingScreen(
                         color = colors.text
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    WeeklyTrendChart(weeklyTotals = weeklyTotals, animationKey = prefix)
+                    if (!hide) WeeklyTrendChart(weeklyTotals = weeklyTotals, animationKey = prefix)
                 }
             }
         }

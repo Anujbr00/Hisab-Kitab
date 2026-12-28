@@ -146,8 +146,7 @@ object CurrencyConfig {
 
 private val indianLocale = Locale.Builder().setLanguage("en").setRegion("IN").build()
 
-fun formatInr(amount: Double, hide: Boolean = false, showSign: Boolean = false): String {
-    val cur = CurrencyConfig.current
+fun formatInr(amount: Double, hide: Boolean = false, showSign: Boolean = false, cur: AppCurrency = CurrencyConfig.current): String {
     if (hide) return "${cur.symbol}••••"
     val absVal = abs(amount)
     val nf = if (cur == AppCurrency.INR) {
@@ -190,14 +189,14 @@ fun formatCompactInr(amount: Double): String {
 }
 
 fun computePersonStats(personId: String, debts: List<DebtEntity>): PersonStats {
-    var confirmed = 0.0
-    var pending = 0.0
+    var confirmed = 0L
+    var pending = 0L
     for (d in debts) {
         if (d.personId != personId) continue
-        val delta = if (d.dir == "they_owe" || d.dir == "i_returned") d.amount else -d.amount
+        val delta = if (d.dir == "they_owe" || d.dir == "i_returned") minorUnits(d.amount) else -minorUnits(d.amount)
         if (d.verifiedStatus == "pending") pending += delta else confirmed += delta
     }
-    return PersonStats(confirmed = confirmed.roundToLong(), pending = pending.roundToLong())
+    return PersonStats(confirmed = confirmed / 100.0, pending = pending / 100.0)
 }
 
 fun computeGroupNet(group: GroupEntity, items: List<GroupItemEntity>): GroupNetSummary {
@@ -216,13 +215,13 @@ fun computeGroupNet(group: GroupEntity, items: List<GroupItemEntity>): GroupNetS
                 owes[item.paidBy] = (owes[item.paidBy] ?: 0.0) - amt
             }
         } else {
-            val share = amt / splitMembers.size.coerceAtLeast(1)
+            val shares = item.shares()
             if (item.paidBy == "You") {
                 splitMembers.filter { it != "You" }.forEach { m ->
-                    owes[m] = (owes[m] ?: 0.0) + share
+                    owes[m] = (owes[m] ?: 0.0) + (shares[m] ?: 0L) / 100.0
                 }
             } else if (splitMembers.contains("You")) {
-                owes[item.paidBy] = (owes[item.paidBy] ?: 0.0) - share
+                owes[item.paidBy] = (owes[item.paidBy] ?: 0.0) - (shares["You"] ?: 0L) / 100.0
             }
         }
     }
@@ -257,15 +256,15 @@ fun computeEmiSchedule(
             EmiRow(
                 index = i,
                 date = date,
-                emi = rowEmi,
-                principal = princ,
-                interest = interest,
-                balance = balance
+                emi = rowEmi.toDouble(),
+                principal = princ.toDouble(),
+                interest = interest.toDouble(),
+                balance = balance.toDouble()
             )
         )
     }
     return EmiSchedule(
-        monthlyEmi = emi,
+        monthlyEmi = emi.toDouble(),
         rows = rows,
         payoffDate = rows.lastOrNull()?.date ?: firstDateIso
     )
@@ -381,7 +380,7 @@ fun filterExportData(
         debts = debts.filter { inIsoDateRange(it.date, startDateIso, endDateIso) },
         subscriptions = subscriptions.filter { inIsoDateRange(it.nextDue, startDateIso, endDateIso) },
         loans = loans.filter { inIsoDateRange(it.firstEmiDate, startDateIso, endDateIso) },
-        groupItems = groupItems.filter { inIsoDateRange(it.dateLabel, startDateIso, endDateIso) }
+        groupItems = groupItems.filter { inIsoDateRange(it.isoDate(), startDateIso, endDateIso) }
     )
 }
 
@@ -398,26 +397,19 @@ fun buildExportCsv(
 ): String {
     val filtered = filterExportData(debts, expenses, subscriptions, loans, groupItems, startDateIso, endDateIso)
     val sb = StringBuilder()
-    sb.appendLine("Type,Date,Title/Person,Category/Direction,Amount (INR),Method/Status,Notes")
-    val peopleMap = people.associateBy { it.id }
-    filtered.expenses.sortedByDescending { it.date }.forEach { e ->
-        sb.appendLine("Expense,${e.date},\"${e.note.replace("\"", "'")}\",${categoryById(e.categoryId).name},${e.amount},${e.method},")
+    fun row(vararg fields: Any) {
+        sb.appendLine(fields.joinToString(",") { field ->
+            val value = field.toString()
+            "\"" + value.replace("\"", "\"\"") + "\""
+        })
     }
-    filtered.debts.sortedByDescending { it.date }.forEach { d ->
-        val pName = peopleMap[d.personId]?.name ?: "Unknown"
-        sb.appendLine("Debt,${d.date},\"${pName.replace("\"", "'")}\",${d.dir},${d.amount},${d.verifiedStatus},\"${d.note.replace("\"", "'")}\"")
-    }
-    filtered.subscriptions.sortedBy { it.nextDue }.forEach { s ->
-        sb.appendLine("Subscription,${s.nextDue},\"${s.name.replace("\"", "'")}\",${s.cycle},${s.amount},${if (s.paused) "paused" else "active"},")
-    }
-    filtered.loans.sortedBy { it.firstEmiDate }.forEach { l ->
-        val sch = computeEmiSchedule(l.principal, l.rate, l.tenure, l.firstEmiDate)
-        sb.appendLine("EMI Loan,${l.firstEmiDate},\"${l.name.replace("\"", "'")}\",${l.paidCount}/${l.tenure} paid,${sch.monthlyEmi},${l.rate}% p.a.,Principal ${l.principal}")
-    }
-    val groupMap = groups.associateBy { it.id }
-    filtered.groupItems.forEach { gi ->
-        val gName = groupMap[gi.groupId]?.name ?: "Group"
-        sb.appendLine("Group ${gi.mode},${gi.dateLabel},\"$gName - ${gi.title.replace("\"", "'")}\",${gi.category},${gi.amount},Paid by ${gi.paidBy},Split with ${gi.splitWith.joinToString(" ")}")
-    }
+    row("Type", "Date", "Title/Person", "Category/Direction", "Amount", "Currency", "Method/Status", "Notes", "Spending", "Payment amount", "Payment currency")
+    val names = people.associate { it.id to it.name }
+    filtered.expenses.forEach { e -> row("Expense", e.date, e.note, e.categoryId, e.amount, e.currencyCode, e.method, "", e.spending(), "", "") }
+    filtered.debts.forEach { d -> row("Debt", d.date, names[d.personId].orEmpty(), d.dir, d.amount, d.currencyCode, d.verifiedStatus, d.note, "", d.paymentAmount, d.paymentCurrency) }
+    filtered.subscriptions.forEach { s -> row("Subscription", s.nextDue, s.name, s.cycle, s.amount, s.currencyCode, if (s.paused) "Paused" else "Active", "", "", "", "") }
+    filtered.loans.forEach { l -> row("Loan", l.firstEmiDate, l.name, "EMI", l.principal, l.currencyCode, "${l.paidCount}/${l.tenure}", "${l.rate}% p.a.", "", "", "") }
+    val groupNames = groups.associate { it.id to it.name }
+    filtered.groupItems.forEach { i -> row("Group ${i.mode}", i.isoDate(), "${groupNames[i.groupId]} · ${i.title}", i.category, i.amount, i.currencyCode, i.paidBy, i.splitWith.joinToString(), "", "", "") }
     return sb.toString()
 }

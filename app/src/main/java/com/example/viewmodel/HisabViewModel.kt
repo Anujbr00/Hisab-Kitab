@@ -1,5 +1,6 @@
 package com.example.viewmodel
 
+import com.example.data.schedule
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -73,7 +74,8 @@ data class HisabUiState(
     val viewYear: Int = Calendar.getInstance().get(Calendar.YEAR),
     val viewMonth: Int = Calendar.getInstance().get(Calendar.MONTH),
     val rollTrigger: Int = 0,
-    val isReady: Boolean = false
+    val isReady: Boolean = false,
+    val outgoingCashPayments: List<DebtEntity> = emptyList()
 )
 
 private data class DataBundle(
@@ -198,6 +200,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         try {
             _syncStatus.value = "Syncing…"
             sync.synchronize(resolve, keepDevice)
+            sync.sendQueued()
             _syncConflict.value = null
             _syncStatus.value = "Ledger synced"
         } catch (e: com.example.data.LedgerConflict) {
@@ -366,7 +369,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                     iAmCreditor = iAmCreditor,
                     amountRupees = amountRupees,
                     note = note,
-                    entryDate = entryDate
+                    entryDate = entryDate, currency = uiState.value.prefs.currency
                 )
             }.onSuccess {
                 triggerPlane("Shared debt sent")
@@ -385,6 +388,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             }.onSuccess {
                 showToast(
                     when (action) {
+                        "proposal" -> "Correction updated"
                         "confirm" -> "Debt confirmed"
                         "dispute" -> "Debt disputed"
                         else -> "Debt cancelled"
@@ -413,7 +417,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                     iAmPayer = iAmPayer,
                     amountRupees = amountRupees,
                     note = note,
-                    paidOn = paidOn
+                    paidOn = paidOn, currency = uiState.value.prefs.currency
                 )
             }.onSuccess {
                 triggerPlane("Settlement sent")
@@ -421,6 +425,13 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             }.onFailure {
                 showToast(it.message ?: "Could not send settlement")
             }
+        }
+    }
+
+    fun matchSettlement(settlement: com.example.data.CloudSettlement, person: PersonEntity, existing: String?) {
+        viewModelScope.launch {
+            if (repo.matchSettlement(settlement, person, existing)) showToast("Linked to the confirmed payment")
+            else showToast("Payment changed. Review the match again.")
         }
     }
 
@@ -647,6 +658,10 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         repo.prefs.setThemeMode(mode)
     }
 
+    fun assignCurrency(entries: List<com.example.data.UnassignedEntry>, currency: com.example.data.AppCurrency) {
+        viewModelScope.launch { repo.assignCurrency(entries, currency) }
+    }
+
     fun setCurrency(currency: com.example.data.AppCurrency) = viewModelScope.launch {
         com.example.data.CurrencyConfig.current = currency
         repo.prefs.setCurrency(currency)
@@ -675,12 +690,13 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     fun saveExpense(amount: Double, date: String, categoryId: String, note: String, method: String) =
         viewModelScope.launch {
             val exp = ExpenseEntity(
+                currencyCode = uiState.value.prefs.currency.code,
                 id = newUid("e"),
                 amount = amount,
                 date = date.ifBlank { todayIso() },
                 categoryId = categoryId,
                 note = note.trim(),
-                method = method
+                method = if (categoryId == "card_payment" && method == "Card") "Bank" else method
             )
             repo.addExpense(exp)
             showToast("Saved ${com.example.data.CurrencyConfig.symbol}${amount.toLong().takeIf { amount % 1.0 == 0.0 } ?: amount}") {
@@ -703,8 +719,9 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         method: String
     ) = viewModelScope.launch {
         val person = uiState.value.people.find { it.id == personId } ?: return@launch
-        val status = if (person.verified) "pending" else "confirmed"
+        val status = "confirmed"
         val debt = DebtEntity(
+                currencyCode = uiState.value.prefs.currency.code,
             id = newUid("d"),
             personId = personId,
             dir = dir,
@@ -715,10 +732,13 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             verifiedStatus = status
         )
         repo.addDebt(debt)
-        if (person.verified) {
-            triggerPlane("Sent to ${person.name} (pending verification)")
-        } else {
-            showToast("Updated ${person.name}") { repo.deleteDebt(debt.id) }
+        showToast("Saved to your private ledger") { repo.deleteDebt(debt.id) }
+    }
+
+    fun recordRepayment(payment: DebtEntity) {
+        viewModelScope.launch {
+            if (repo.recordRepayment(payment)) showToast("Repayment recorded") { repo.deleteDebt(payment.id) }
+            else showToast("The outstanding balance changed. Review the payment again.")
         }
     }
 
@@ -763,6 +783,63 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
     }
 
+    fun linkContact(person: PersonEntity, connection: com.example.data.CloudConnection) {
+        viewModelScope.launch {
+            if (connection.status != "accepted" || connection.publicId.isBlank()) return@launch
+            showToast(if (repo.linkContact(person.id, connection.publicId)) "Linked. Your history stays private."
+                else "This account is already linked to a contact.")
+        }
+    }
+
+    fun remindContact(connection: com.example.data.CloudConnection) {
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken() ?: return@launch
+            runCatching {
+                com.example.data.AccountApi.request("cloud/reminders/${android.net.Uri.encode(connection.userId)}",
+                    org.json.JSONObject(), token)
+            }.onSuccess { showToast("Reminder sent to ${connection.displayName}"); refreshCloudSocial() }
+             .onFailure { showToast("Could not send reminder") }
+        }
+    }
+
+    fun shareEntry(entry: DebtEntity, connection: com.example.data.CloudConnection) {
+        viewModelScope.launch {
+            val account = repo.prefs.accountFlow.first()
+            val sync = repo.ledgerSync ?: return@launch
+            val currency = com.example.data.AppCurrency.entries.find { it.code == entry.currencyCode } ?: return@launch
+            val settlement = entry.dir.endsWith("returned")
+            val requestId = com.example.data.sharedEntryId(account, entry.id)
+            var minor = com.example.data.minorUnits(entry.amount)
+            if (settlement && entry.allocationJson.isNotBlank()) {
+                val allocations = org.json.JSONObject(entry.allocationJson)
+                val shared = _cloudSocial.value.sharedDebts.filter { it.status == "confirmed" &&
+                    it.currencyCode == currency.code && connection.userId in listOf(it.creditorUserId, it.debtorUserId) }
+                    .map { it.id }.toSet()
+                minor = allocations.keys().asSequence().filter { com.example.data.sharedEntryId(account, it) in shared }
+                    .sumOf { allocations.getLong(it) }
+                if (minor == 0L) {
+                    showToast("No confirmed shared entries in this repayment")
+                    return@launch
+                }
+            }
+            val body = org.json.JSONObject().put("id", requestId).put("counterparty_user_id", connection.userId)
+                .put("amount_minor", minor).put("currency_code", currency.code)
+            if (settlement) body.put("i_am_payer", entry.dir == "i_returned").put("paid_on", entry.date)
+            else body.put("i_am_creditor", entry.dir == "they_owe").put("entry_date", entry.date)
+            if (!settlement && entry.note.isNotBlank()) body.put("note", entry.note)
+            sync.queueShare(if (settlement) "cloud/settlements" else "cloud/debts", body)
+            try {
+                sync.sendQueued()
+                refreshCloudSocial()
+                showToast("Shared ${currency.code} ${minor / 100.0} with ${connection.displayName}")
+            } catch (e: java.io.IOException) {
+                showToast("Saved to share when connected")
+            }
+        }
+    }
+
+    suspend fun guestCounts() = repo.ledgerSync?.guestCounts().orEmpty()
+
     fun updatePersonAvatar(personId: String, avatarPreset: String, avatarPhotoPath: String) =
         viewModelScope.launch {
             val person = uiState.value.people.find { it.id == personId } ?: return@launch
@@ -789,6 +866,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         viewModelScope.launch {
             repo.addSubscription(
                 SubscriptionEntity(
+                    currencyCode = uiState.value.prefs.currency.code,
                     id = newUid("s"),
                     name = name.trim(),
                     amount = amount,
@@ -800,31 +878,31 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
 
     fun markSubscriptionPaid(sub: SubscriptionEntity) = viewModelScope.launch {
-        val prevDue = sub.nextDue
-        val months = when (sub.cycle) {
-            "yearly" -> 12
-            "quarterly" -> 3
-            else -> 1
-        }
-        val exp = ExpenseEntity(
-            id = newUid("e"),
-            amount = sub.amount,
-            date = todayIso(),
-            categoryId = "subscriptions",
-            note = sub.name,
-            method = "UPI"
-        )
-        val updated = sub.copy(nextDue = addMonthsIso(sub.nextDue, months))
-        repo.addExpense(exp)
-        repo.updateSubscription(updated)
-        showToast("Paid ${sub.name}") {
-            repo.deleteExpense(exp.id)
-            repo.updateSubscription(sub.copy(nextDue = prevDue))
+        val nextDue = com.example.data.nextRenewal(sub)
+        val expense = ExpenseEntity("sub_${sub.id}_${sub.nextDue}", sub.amount, todayIso(),
+            "subscriptions", sub.name, "UPI", currencyCode = sub.currencyCode)
+        if (repo.paySubscription(sub, nextDue, expense)) {
+            showToast("Paid ${sub.name}") { repo.reverseSubscription(sub, nextDue, expense.id) }
         }
     }
 
+    fun skipRenewal(sub: SubscriptionEntity) { viewModelScope.launch {
+        if (repo.skipRenewal(sub) == 1) showToast("Renewal skipped")
+    } }
+
+    fun reverseRenewal(sub: SubscriptionEntity, expenseId: String) { viewModelScope.launch {
+        val previous = expenseId.substringAfterLast('_')
+        if (com.example.data.nextRenewal(sub, previous) == sub.nextDue)
+            repo.reverseSubscription(sub.copy(nextDue = previous), sub.nextDue, expenseId)
+    } }
+
+    fun reverseEmi(loan: LoanEntity, expense: ExpenseEntity) { viewModelScope.launch {
+        val earlier = com.example.data.previousInstallment(loan, expense) ?: return@launch
+        repo.reverseInstallment(loan, earlier, expense.id)
+    } }
+
     fun toggleSubscriptionPaused(sub: SubscriptionEntity) = viewModelScope.launch {
-        repo.updateSubscription(sub.copy(paused = !sub.paused))
+        repo.pauseRenewal(sub.id, !sub.paused)
         showToast(if (!sub.paused) "${sub.name} paused" else "${sub.name} resumed")
     }
 
@@ -838,6 +916,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         viewModelScope.launch {
             repo.addLoan(
                 LoanEntity(
+                    currencyCode = uiState.value.prefs.currency.code,
                     id = newUid("l"),
                     name = name.trim(),
                     principal = principal,
@@ -849,22 +928,31 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             showToast("EMI loan saved")
         }
 
-    fun markEmiPaid(loan: LoanEntity) = viewModelScope.launch {
-        val schedule = computeEmiSchedule(loan.principal, loan.rate, loan.tenure, loan.firstEmiDate)
-        val next = schedule.rows.getOrNull(loan.paidCount) ?: return@launch
-        val exp = ExpenseEntity(
-            id = newUid("e"),
-            amount = next.emi.toDouble(),
-            date = todayIso(),
-            categoryId = "emi",
-            note = "${loan.name} EMI #${next.index}",
-            method = "Bank"
-        )
-        repo.addExpense(exp)
-        repo.updateLoan(loan.copy(paidCount = loan.paidCount + 1))
-        showToast("Paid EMI #${next.index}") {
-            repo.deleteExpense(exp.id)
-            repo.updateLoan(loan)
+    fun payExtraPrincipal(loan: LoanEntity, amount: Long, revised: LoanEntity) {
+        viewModelScope.launch {
+            val payment = ExpenseEntity(newUid("principal"), amount / 100.0, todayIso(), "emi",
+                "${loan.name} · Extra principal", "Bank", currencyCode = loan.currencyCode, principalPaid = amount / 100.0)
+            showToast(if (repo.payExtraPrincipal(loan, revised, payment)) "Principal payment recorded"
+                else "Loan changed. Review the updated balance.")
+        }
+    }
+
+    fun markEmiPaid(loan: LoanEntity, payment: Double) = viewModelScope.launch {
+        val next = loan.schedule()
+            .rows.getOrNull(loan.paidCount) ?: return@launch
+        val paid = com.example.data.minorUnits(loan.installmentPaid)
+        val amount = com.example.data.minorUnits(payment)
+        val remaining = com.example.data.minorUnits(next.emi) - paid
+        if (amount !in 1..remaining) return@launch
+        val interest = minOf(amount, (com.example.data.minorUnits(next.interest) - paid).coerceAtLeast(0L))
+        val complete = amount == remaining
+        val updated = loan.copy(paidCount = loan.paidCount + if (complete) 1 else 0,
+            installmentPaid = if (complete) 0.0 else (paid + amount) / 100.0)
+        val expense = ExpenseEntity("emi_${loan.id}_${next.index}_${paid}", amount / 100.0,
+            todayIso(), "emi", "${loan.name} EMI #${next.index}", "Bank",
+            currencyCode = loan.currencyCode, principalPaid = (amount - interest) / 100.0)
+        if (repo.payInstallment(loan, updated, expense)) {
+            showToast("Recorded payment on EMI #${next.index}") { repo.reverseInstallment(updated, loan, expense.id) }
         }
     }
 
@@ -895,6 +983,8 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         onCreated(group)
     }
 
+    fun updateGroup(group: GroupEntity) { viewModelScope.launch { repo.addGroup(group) } }
+
     fun deleteGroup(groupId: String) = viewModelScope.launch {
         repo.deleteGroup(groupId)
         showToast("Group deleted")
@@ -908,9 +998,11 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         amount: Double,
         paidBy: String,
         splitWith: List<String>,
-        dateLabel: String = "Today"
+        shares: List<Long>,
+        dateLabel: String = todayIso()
     ) = viewModelScope.launch {
         val item = GroupItemEntity(
+                currencyCode = uiState.value.prefs.currency.code,
             id = newUid("gi"),
             groupId = groupId,
             mode = mode,
@@ -919,6 +1011,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             amount = amount,
             paidBy = paidBy,
             splitWithCsv = splitWith.joinToString("||"),
+            shareMinorCsv = shares.joinToString(","),
             dateLabel = dateLabel
         )
         repo.addGroupItem(item)
@@ -934,6 +1027,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         viewModelScope.launch {
             val isMemberOwesYou = signedOwedToYou > 0
             val item = GroupItemEntity(
+                currencyCode = uiState.value.prefs.currency.code,
                 id = newUid("gi"),
                 groupId = groupId,
                 mode = "loan",
@@ -942,7 +1036,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                 amount = kotlin.math.abs(signedOwedToYou),
                 paidBy = if (isMemberOwesYou) memberName else "You",
                 splitWithCsv = if (isMemberOwesYou) "You" else memberName,
-                dateLabel = "Today"
+                dateLabel = todayIso()
             )
             repo.addGroupItem(item)
             showToast("Recorded payment with $memberName") { repo.deleteGroupItem(item.id) }
@@ -970,7 +1064,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     }
 
     // JSON Backup Export & Import
-    fun exportBackupToUri(contentResolver: ContentResolver, uri: Uri) {
+    fun exportBackupToUri(contentResolver: ContentResolver, uri: Uri, password: String?) {
         val snapshot = uiState.value
         viewModelScope.launch {
             val saved = runCatching {
@@ -986,15 +1080,33 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                         groupItems = snapshot.groupItems
                     )
                 }
+                val payload = withContext(Dispatchers.Default) {
+                    val output = if (password == null) json else com.example.data.PortableBackup.encrypt(json, password.toCharArray())
+                    output.toByteArray(Charsets.UTF_8).also { require(it.size <= com.example.data.MAX_BACKUP_BYTES) }
+                }
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                        out.write(json.toByteArray(Charsets.UTF_8))
+                        out.write(payload)
                         out.flush()
                     } ?: error("Cannot open output stream")
                 }
             }.isSuccess
             showToast(if (saved) "Backup saved" else "Unable to save backup")
         }
+    }
+
+    private val _lockedBackup = MutableStateFlow<String?>(null)
+    val lockedBackup = _lockedBackup.asStateFlow()
+    fun dismissLockedBackup() { _lockedBackup.value = null }
+    fun unlockBackup(password: String) = viewModelScope.launch {
+        val raw = _lockedBackup.value ?: return@launch
+        val result = withContext(Dispatchers.Default) {
+            runCatching { BackupManager.parse(com.example.data.PortableBackup.decrypt(raw, password.toCharArray())) }
+        }.getOrNull()
+        if (result is BackupParseResult.Success) {
+            _lockedBackup.value = null
+            _pendingImportBackup.value = result.backup
+        } else showToast("Could not unlock backup. Check the password and file.")
     }
 
     fun previewBackupFromUri(contentResolver: ContentResolver, uri: Uri) {
@@ -1010,6 +1122,10 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                 showToast("Could not read backup file (missing or over 5 MB)")
                 return@launch
             }
+            if (withContext(Dispatchers.Default) { com.example.data.PortableBackup.protected(raw) }) {
+                _lockedBackup.value = raw
+                return@launch
+            }
             when (val result = withContext(Dispatchers.Default) { BackupManager.parse(raw) }) {
                 is BackupParseResult.Success -> _pendingImportBackup.value = result.backup
                 is BackupParseResult.Error -> showToast(result.message)
@@ -1017,12 +1133,12 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
     }
 
-    fun confirmImportBackup() {
+    fun confirmImportBackup(replace: Boolean) {
         val backup = _pendingImportBackup.value ?: return
         _pendingImportBackup.value = null
         viewModelScope.launch {
             runCatching {
-                repo.restoreBackup(backup)
+                repo.restoreBackup(backup, replace)
             }.onSuccess {
                 showToast("Backup restored")
             }.onFailure {

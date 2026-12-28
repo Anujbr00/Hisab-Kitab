@@ -86,7 +86,7 @@ class UserPreferencesRepository(private val context: Context) {
                 appLockPinHash = prefs[Keys.APP_LOCK_PIN_HASH] ?: "",
                 appLockPinSalt = prefs[Keys.APP_LOCK_PIN_SALT] ?: "",
                 appLanguage = appLanguage,
-                autoBillReminders = prefs[Keys.AUTO_BILL_REMINDERS] ?: true,
+                autoBillReminders = prefs[Keys.AUTO_BILL_REMINDERS] ?: false,
                 currency = appCurrency
             )
         }
@@ -229,6 +229,9 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.MONTH_START_DAY] = backupPrefs.monthStartDay.coerceIn(1, 28)
             it[Keys.THEME_MODE] = backupPrefs.themeMode.name
             it[Keys.SIMPLIFY_DEBTS] = backupPrefs.simplifyDebts
+            it[Keys.APP_CURRENCY] = backupPrefs.currency.code
+            it[Keys.APP_LANGUAGE] = backupPrefs.language.code
+            it[Keys.AUTO_BILL_REMINDERS] = backupPrefs.reminders
         }
     }
 

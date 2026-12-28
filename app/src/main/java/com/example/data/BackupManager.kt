@@ -8,7 +8,7 @@ import java.text.DateFormat
 import java.util.Date
 
 const val BACKUP_APP_ID = "HisabKitab"
-const val BACKUP_SCHEMA_VERSION = 1
+const val BACKUP_SCHEMA_VERSION = 2
 const val MAX_BACKUP_BYTES = 5 * 1024 * 1024 // 5 MB safety limit
 
 data class BackupPrefs(
@@ -19,7 +19,10 @@ data class BackupPrefs(
     val reducedMotion: Boolean,
     val monthStartDay: Int,
     val themeMode: AppThemeMode,
-    val simplifyDebts: Boolean
+    val simplifyDebts: Boolean,
+    val currency: AppCurrency,
+    val language: AppLanguage,
+    val reminders: Boolean
 )
 
 data class HisabBackup(
@@ -48,7 +51,7 @@ data class HisabBackup(
             append("• ${subscriptions.size} subscriptions\n")
             append("• ${loans.size} EMI loans\n")
             append("• ${groups.size} groups (${groupItems.size} items)\n\n")
-            append("Restoring replaces the ledger entries on this device.")
+            append("Merge keeps existing entries when IDs match. Replace removes entries absent from this backup. Signed-in changes sync to your other devices.")
         }
     }
 }
@@ -94,6 +97,9 @@ object BackupManager {
                 put("monthStartDay", prefs.monthStartDay.coerceIn(1, 28))
                 put("themeMode", prefs.themeMode.name)
                 put("simplifyDebts", prefs.simplifyDebts)
+                put("currency", prefs.currency.name)
+                put("language", prefs.appLanguage.name)
+                put("reminders", prefs.autoBillReminders)
             }
         )
 
@@ -103,6 +109,7 @@ object BackupManager {
                     JSONObject().apply {
                         put("id", p.id)
                         put("name", p.name)
+                        put("publicId", p.publicId)
                         put("verified", p.verified)
                         put("avatarPreset", p.avatarPreset)
                         put("profileAvatarKey", p.profileAvatarKey)
@@ -116,6 +123,11 @@ object BackupManager {
             debts.forEach { d ->
                 put(
                     JSONObject().apply {
+                        put("currencyCode", d.currencyCode)
+                        put("paymentCurrency", d.paymentCurrency)
+                        put("paymentAmount", d.paymentAmount)
+                        put("sharedPaymentId", d.sharedPaymentId)
+                        put("allocationJson", d.allocationJson)
                         put("id", d.id)
                         put("personId", d.personId)
                         put("dir", d.dir)
@@ -134,6 +146,8 @@ object BackupManager {
             expenses.forEach { e ->
                 put(
                     JSONObject().apply {
+                        put("currencyCode", e.currencyCode)
+                        put("principalPaid", e.principalPaid)
                         put("id", e.id)
                         put("amount", e.amount)
                         put("date", e.date)
@@ -150,11 +164,13 @@ object BackupManager {
             subscriptions.forEach { s ->
                 put(
                     JSONObject().apply {
+                        put("currencyCode", s.currencyCode)
                         put("id", s.id)
                         put("name", s.name)
                         put("amount", s.amount)
                         put("cycle", s.cycle)
                         put("nextDue", s.nextDue)
+                        put("anchorDay", s.anchorDay)
                         put("paused", s.paused)
                         put("createdAt", s.createdAt)
                     }
@@ -166,6 +182,9 @@ object BackupManager {
             loans.forEach { l ->
                 put(
                     JSONObject().apply {
+                        put("currencyCode", l.currencyCode)
+                        put("lenderSchedule", l.lenderSchedule)
+                        put("installmentPaid", l.installmentPaid)
                         put("id", l.id)
                         put("name", l.name)
                         put("principal", l.principal)
@@ -183,6 +202,9 @@ object BackupManager {
             groups.forEach { g ->
                 put(
                     JSONObject().apply {
+                        put("simplify", g.simplify)
+                        put("inactiveMembersCsv", g.inactiveMembersCsv)
+                        put("contactLinks", g.contactLinks)
                         put("id", g.id)
                         put("name", g.name)
                         put("type", g.type)
@@ -199,6 +221,8 @@ object BackupManager {
             groupItems.forEach { gi ->
                 put(
                     JSONObject().apply {
+                        put("currencyCode", gi.currencyCode)
+                        put("shareMinorCsv", gi.shareMinorCsv)
                         put("id", gi.id)
                         put("groupId", gi.groupId)
                         put("mode", gi.mode)
@@ -241,7 +265,7 @@ object BackupManager {
                 return BackupParseResult.Error("This file is not a valid HisabKitab backup.")
             }
             val version = root.optInt("schemaVersion", -1)
-            if (version != BACKUP_SCHEMA_VERSION) {
+            if (version !in 1..BACKUP_SCHEMA_VERSION) {
                 return BackupParseResult.Error("Unsupported backup version ($version).")
             }
 
@@ -257,17 +281,53 @@ object BackupManager {
                 reducedMotion = prefsObj?.optBoolean("reducedMotion", false) ?: false,
                 monthStartDay = (prefsObj?.optInt("monthStartDay", 1) ?: 1).coerceIn(1, 28),
                 themeMode = themeMode,
-                simplifyDebts = prefsObj?.optBoolean("simplifyDebts", true) ?: true
+                simplifyDebts = prefsObj?.optBoolean("simplifyDebts", true) ?: true,
+                currency = AppCurrency.entries.find { it.name == prefsObj?.optString("currency") } ?: AppCurrency.INR,
+                language = AppLanguage.entries.find { it.name == prefsObj?.optString("language") } ?: AppLanguage.ENGLISH,
+                reminders = prefsObj?.optBoolean("reminders", false) ?: false
             )
 
-            val people = parsePeople(root.optJSONArray("people"))
-            val debts = parseDebts(root.optJSONArray("debts"))
-            val expenses = parseExpenses(root.optJSONArray("expenses"))
-            val subscriptions = parseSubscriptions(root.optJSONArray("subscriptions"))
-            val loans = parseLoans(root.optJSONArray("loans"))
-            val groups = parseGroups(root.optJSONArray("groups"))
-            val groupItems = parseGroupItems(root.optJSONArray("groupItems"))
+            val people = parsePeople(root.getJSONArray("people"))
+            val debts = parseDebts(root.getJSONArray("debts"))
+            val expenses = parseExpenses(root.getJSONArray("expenses"))
+            val subscriptions = parseSubscriptions(root.getJSONArray("subscriptions"))
+            val loans = parseLoans(root.getJSONArray("loans"))
+            val groups = parseGroups(root.getJSONArray("groups"))
+            val groupItems = parseGroupItems(root.getJSONArray("groupItems"))
 
+            require(people.map { it.id }.distinct().size == root.getJSONArray("people").length())
+            require(debts.map { it.id }.distinct().size == root.getJSONArray("debts").length())
+            require(expenses.map { it.id }.distinct().size == root.getJSONArray("expenses").length())
+            require(subscriptions.map { it.id }.distinct().size == root.getJSONArray("subscriptions").length())
+            require(loans.map { it.id }.distinct().size == root.getJSONArray("loans").length())
+            require(groups.map { it.id }.distinct().size == root.getJSONArray("groups").length())
+            require(groupItems.map { it.id }.distinct().size == root.getJSONArray("groupItems").length())
+            val personIds = people.map { it.id }.toSet()
+            val groupIds = groups.map { it.id }.toSet()
+            require(debts.all { it.personId in personIds } && groupItems.all { it.groupId in groupIds })
+            require(expenses.all { it.principalPaid.isFinite() && it.principalPaid in 0.0..it.amount })
+            require(loans.all { it.tenure in 1..360 && it.installmentPaid.isFinite() && it.installmentPaid >= 0 })
+            val allowedCurrencies = AppCurrency.entries.map { it.code }.toSet() + ""
+            require((debts.map { it.currencyCode } + expenses.map { it.currencyCode } + subscriptions.map { it.currencyCode } +
+                loans.map { it.currencyCode } + groupItems.map { it.currencyCode }).all { it in allowedCurrencies })
+            for (group in groups) {
+                val links = group.links()
+                require(links.keys.all { it in group.members } && links.values.distinct().size == links.size)
+            }
+            for (entry in groupItems) {
+                minorUnits(entry.amount)
+                if (entry.shareMinorCsv.isNotEmpty()) entry.shares()
+            }
+            for (debt in debts) {
+                minorUnits(debt.amount)
+                require(debt.paymentCurrency in allowedCurrencies && debt.paymentAmount.isFinite() && debt.paymentAmount >= 0)
+                if (debt.allocationJson.isNotEmpty()) {
+                    val parts = JSONObject(debt.allocationJson)
+                    val amounts = parts.keys().asSequence().map { parts.getLong(it) }.toList()
+                    require(amounts.all { it > 0 } && amounts.fold(0L, Math::addExact) == minorUnits(debt.amount))
+                }
+            }
+            loans.filter { it.lenderSchedule.isNotBlank() }.forEach { require(it.schedule().rows.size == it.tenure) }
             BackupParseResult.Success(
                 HisabBackup(
                     schemaVersion = version,
@@ -284,6 +344,8 @@ object BackupManager {
             )
         } catch (_: JSONException) {
             BackupParseResult.Error("Could not read backup file. Make sure it is valid JSON.")
+        } catch (_: ArithmeticException) {
+            BackupParseResult.Error("Amount outside the supported range.")
         } catch (_: IllegalArgumentException) {
             BackupParseResult.Error("Backup file contains invalid entries.")
         }
@@ -303,6 +365,7 @@ object BackupManager {
                     id = id,
                     name = name,
                     verified = verified,
+                    publicId = obj.optString("publicId"),
                     avatarPreset = if (verified) "" else obj.optString("avatarPreset", "").trim(),
                     avatarPhotoPath = "",
                     profileAvatarKey = if (verified) obj.optString("profileAvatarKey", "").trim() else "",
@@ -328,6 +391,11 @@ object BackupManager {
             }
             result.add(
                 DebtEntity(
+                    currencyCode = obj.optString("currencyCode", ""),
+                    paymentCurrency = obj.optString("paymentCurrency", ""),
+                    paymentAmount = obj.optDouble("paymentAmount", 0.0),
+                    sharedPaymentId = obj.optString("sharedPaymentId"),
+                    allocationJson = obj.optString("allocationJson", ""),
                     id = id,
                     personId = personId,
                     dir = dir,
@@ -353,6 +421,8 @@ object BackupManager {
             if (id.isEmpty() || !amount.isFinite() || amount < 0.0) continue
             result.add(
                 ExpenseEntity(
+                    currencyCode = obj.optString("currencyCode", ""),
+                    principalPaid = obj.optDouble("principalPaid", 0.0),
                     id = id,
                     amount = amount,
                     date = obj.optString("date", todayIso()).trim().ifEmpty { todayIso() },
@@ -380,10 +450,12 @@ object BackupManager {
             }
             result.add(
                 SubscriptionEntity(
+                    currencyCode = obj.optString("currencyCode", ""),
                     id = id,
                     name = name,
                     amount = amount,
                     cycle = cycle,
+                    anchorDay = obj.optInt("anchorDay", 0).also { require(it in 0..31) },
                     nextDue = obj.optString("nextDue", todayIso(30)).trim().ifEmpty { todayIso(30) },
                     paused = obj.optBoolean("paused", false),
                     createdAt = obj.optLong("createdAt", System.currentTimeMillis()).coerceAtLeast(0L)
@@ -407,6 +479,9 @@ object BackupManager {
             val paidCount = obj.optInt("paidCount", 0).coerceIn(0, tenure)
             result.add(
                 LoanEntity(
+                    currencyCode = obj.optString("currencyCode", ""),
+                    lenderSchedule = obj.optString("lenderSchedule"),
+                    installmentPaid = obj.optDouble("installmentPaid", 0.0),
                     id = id,
                     name = name,
                     principal = principal,
@@ -431,6 +506,9 @@ object BackupManager {
             if (id.isEmpty() || name.isEmpty()) continue
             result.add(
                 GroupEntity(
+                    simplify = obj.optBoolean("simplify"),
+                    inactiveMembersCsv = obj.optString("inactiveMembersCsv", ""),
+                    contactLinks = obj.optString("contactLinks", ""),
                     id = id,
                     name = name,
                     type = obj.optString("type", "Friends").trim().ifEmpty { "Friends" }.take(30),
@@ -458,6 +536,8 @@ object BackupManager {
             }
             result.add(
                 GroupItemEntity(
+                    currencyCode = obj.optString("currencyCode", ""),
+                    shareMinorCsv = obj.optString("shareMinorCsv", ""),
                     id = id,
                     groupId = groupId,
                     mode = mode,

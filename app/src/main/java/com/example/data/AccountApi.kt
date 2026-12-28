@@ -66,7 +66,7 @@ internal open class AccountClient(private val baseUrl: String) {
         }
     }
 
-    suspend fun request(
+    open suspend fun request(
         path: String,
         body: JSONObject? = null,
         token: String? = null,

@@ -138,7 +138,7 @@ fun HisabCard(
 
 @Composable
 fun RollingCurrencyText(
-    amount: Long,
+    amount: Double,
     hideAmounts: Boolean,
     reducedMotion: Boolean,
     isDebtRed: Boolean,
@@ -645,6 +645,7 @@ fun UndoToastBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (t.undoAction != null) ReceiptMotion(t, Modifier.size(32.dp))
                     Text(
                         text = t.text,
                         style = MaterialTheme.typography.labelLarge,
@@ -674,6 +675,10 @@ fun UndoToastBanner(
 @Composable
 fun PaperPlaneOverlay(plane: PlaneEvent?) {
     if (plane == null) return
+    if (LocalReducedMotion.current) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ReceiptMotion(plane, Modifier.size(80.dp)) }
+        return
+    }
     val progress = remember(plane.id) { Animatable(0f) }
     LaunchedEffect(plane.id) {
         progress.animateTo(1f, animationSpec = tween(1150, easing = FastOutSlowInEasing))

@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import com.example.data.schedule
+import com.example.data.periodReport
+import com.example.data.isoToUtcMillis
+import com.example.data.AppCurrency
+import com.example.data.inCurrency
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,6 +86,12 @@ private data class UpcomingPaymentItem(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
+    fullState: HisabUiState,
+    reviewCount: Int,
+    onReviewShared: () -> Unit,
+    onCurrency: (AppCurrency) -> Unit,
+    unresolvedCount: Int = 0,
+    onReviewCurrency: () -> Unit = {},
     state: HisabUiState,
     onTogglePrivacy: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -97,10 +108,10 @@ fun HomeScreen(
     val colors = HisabTheme.colors
     val hide = state.prefs.hideAmounts
 
-    var owedToYou = 0L
-    var youOwe = 0L
-    var pendToYou = 0L
-    var pendYouOwe = 0L
+    var owedToYou = 0.0
+    var youOwe = 0.0
+    var pendToYou = 0.0
+    var pendYouOwe = 0.0
     state.people.forEach { p ->
         val s = computePersonStats(p.id, state.debts)
         if (s.confirmed > 0) owedToYou += s.confirmed
@@ -113,17 +124,14 @@ fun HomeScreen(
     val bigVal = if (owedIsLarger) owedToYou else youOwe
     val smallVal = if (owedIsLarger) youOwe else owedToYou
     val pendingBeside = if (owedIsLarger) pendToYou else pendYouOwe
-    val lastDay = daysInMonth(state.viewYear, state.viewMonth)
-    val mPrefix = monthPrefix(state.viewYear, state.viewMonth)
-
-    val debtDays = state.debts
-        .filter { it.date.startsWith(mPrefix) }
-        .mapNotNull { it.date.split("-").getOrNull(2)?.toIntOrNull() }
-        .toSet()
-    val expenseDays = state.expenses
-        .filter { it.date.startsWith(mPrefix) }
-        .mapNotNull { it.date.split("-").getOrNull(2)?.toIntOrNull() }
-        .toSet()
+    val report = state.periodReport()
+    val lastDay = ((isoToUtcMillis(report.end)!! - isoToUtcMillis(report.start)!!) / 86400000L).toInt()
+    fun periodDay(date: String): Int? {
+        if (date < report.start || date >= report.end) return null
+        return (((isoToUtcMillis(date) ?: return null) - isoToUtcMillis(report.start)!!) / 86400000L).toInt() + 1
+    }
+    val debtDays = state.debts.mapNotNull { periodDay(it.date) }.toSet()
+    val expenseDays = report.entries.mapNotNull { periodDay(it.date) }.toSet()
 
     val upcomingPayments = buildList {
         state.subscriptions
@@ -141,7 +149,7 @@ fun HomeScreen(
                 )
             }
         state.loans.forEach { loan ->
-            val schedule = computeEmiSchedule(loan.principal, loan.rate, loan.tenure, loan.firstEmiDate)
+            val schedule = loan.schedule()
             val nextRow = schedule.rows.getOrNull(loan.paidCount)
             if (nextRow != null) {
                 add(
@@ -150,7 +158,7 @@ fun HomeScreen(
                         title = loan.name,
                         subtitleKind = "EMI #${nextRow.index}",
                         dueDateIso = nextRow.date,
-                        amount = nextRow.emi.toDouble(),
+                        amount = nextRow.emi - loan.installmentPaid,
                         isEmi = true
                     )
                 )
@@ -164,6 +172,10 @@ fun HomeScreen(
             .background(colors.bg),
         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 112.dp)
     ) {
+        if (unresolvedCount > 0) item {
+            androidx.compose.material3.TextButton(onClick = onReviewCurrency) { Text("$unresolvedCount entries need a currency") }
+        }
+
         // Locked Top Bar
         item {
             Row(
@@ -354,6 +366,30 @@ fun HomeScreen(
                 ),
                 color = colors.textMuted
             )
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val overdue = upcomingPayments.filter { it.dueDateIso < com.example.data.todayIso() }
+                overdue.forEach { bill ->
+                    androidx.compose.material3.TextButton(onClick = { onOpenBills(if (bill.isEmi) BillsTab.EMIS else BillsTab.SUBS) }) {
+                        Text("Overdue · ${bill.title} · ${formatInr(bill.amount, hide)}")
+                    }
+                }
+                if (reviewCount > 0) androidx.compose.material3.TextButton(onClick = onReviewShared) { Text("Review $reviewCount shared entries") }
+                Text("Spending ${formatInr(report.spending, hide)} · Cash paid ${formatInr(report.cashPaid, hide)}")
+                Text("Period beginning ${report.start}", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                AppCurrency.entries.forEach { currency ->
+                    val ledger = fullState.inCurrency(currency.code)
+                    val balance = ledger.people.sumOf { computePersonStats(it.id, ledger.debts).confirmed }
+                    if (currency == state.prefs.currency || ledger.debts.isNotEmpty() || ledger.expenses.isNotEmpty() ||
+                        ledger.groupItems.isNotEmpty() || ledger.loans.isNotEmpty() || ledger.subscriptions.isNotEmpty()) {
+                        androidx.compose.material3.TextButton(onClick = { onCurrency(currency) }) {
+                            Text("${currency.code} · Net ${formatInr(balance, hide, cur = currency)}")
+                        }
+                    }
+                }
+            }
         }
 
         // Dashed Timeline with animated stems
@@ -580,7 +616,7 @@ fun HomeScreen(
                                     ),
                                     color = mainColor
                                 )
-                                if (stats.pending != 0L && !hide) {
+                                if (stats.pending != 0.0 && !hide) {
                                     Text(
                                         text = "${if (stats.pending > 0) "+" else "−"}${formatInr(abs(stats.pending))}",
                                         style = MaterialTheme.typography.labelLarge.copy(

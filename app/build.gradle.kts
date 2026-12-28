@@ -8,6 +8,10 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val releaseVersion = providers.environmentVariable("HISAB_RELEASE_TAG").orElse("v1.1.0").get().removePrefix("v")
+val versionParts = releaseVersion.split(".").map(String::toInt)
+require(versionParts.size == 3 && versionParts.all { it in 0..999 })
+
 android {
   namespace = "com.example"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
@@ -16,8 +20,8 @@ android {
     applicationId = "com.hisabkitab.aizen"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
+    versionName = releaseVersion
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -52,7 +56,8 @@ android {
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      signingConfig = if (rootProject.file("debug.keystore").isFile) signingConfigs.getByName("debugConfig")
+      else signingConfigs.getByName("debug")
     }
   }
   compileOptions {

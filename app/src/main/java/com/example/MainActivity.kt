@@ -47,6 +47,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.AddMode
 import com.example.data.BackupManager
+import com.example.data.BillReminderWorker
 import com.example.data.BillsTab
 import com.example.data.GroupItemEntity
 import com.example.data.HisabDatabase
@@ -67,6 +68,7 @@ import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PeopleScreen
 import com.example.ui.screens.PinSetupMode
 import com.example.ui.screens.PinSetupOverlay
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SpendingScreen
 import com.example.ui.screens.isBiometricAvailable
@@ -86,11 +88,15 @@ import com.example.ui.sheets.NewEmiLoanSheet
 import com.example.ui.sheets.NewGroupSheet
 import com.example.ui.sheets.NewPersonSheet
 import com.example.ui.sheets.NewSubscriptionSheet
+import com.example.ui.sheets.NotificationAction
+import com.example.ui.sheets.NotificationsSheet
 import com.example.ui.sheets.PersonAvatarPickerSheet
 import com.example.ui.sheets.PersonDetailSheet
+import com.example.ui.sheets.QrScannerSheet
 import com.example.ui.sheets.RecordReturnSheet
 import com.example.ui.sheets.ResetConfirmDialog
 import com.example.ui.sheets.UpiIdSheet
+import com.example.ui.sheets.countActiveNotifications
 import com.example.ui.theme.HisabKitabTheme
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabViewModel
@@ -123,7 +129,8 @@ class MainActivity : FragmentActivity() {
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 HisabKitabTheme(
                     themeMode = state.prefs.themeMode,
-                    appLanguage = state.prefs.appLanguage
+                    appLanguage = state.prefs.appLanguage,
+                    appCurrency = state.prefs.currency
                 ) {
                     HisabKitabApp(vm = vm)
                 }
@@ -161,7 +168,9 @@ fun HisabKitabApp(vm: HisabViewModel) {
 
     // Navigation & Modal states
     var showSettings by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
     var showAuthScreen by remember { mutableStateOf(false) }
+    var pendingEnableBillReminders by remember { mutableStateOf(false) }
     var showAddEntry by remember { mutableStateOf(false) }
     var addEntryMode by remember { mutableStateOf(AddMode.EXPENSE) }
     var addEntryPresetPersonId by remember { mutableStateOf<String?>(null) }
@@ -172,7 +181,16 @@ fun HisabKitabApp(vm: HisabViewModel) {
     var showGroupAddTx by remember { mutableStateOf(false) }
     var activeGroupItem by remember { mutableStateOf<GroupItemEntity?>(null) }
 
+    val cloudSocialState by vm.cloudSocial.collectAsStateWithLifecycle()
+    val notificationCount = remember(state.subscriptions, state.loans, state.debts, cloudSocialState) {
+        countActiveNotifications(state, cloudSocialState)
+    }
+
     var showNewPerson by remember { mutableStateOf(false) }
+    var newPersonInitVerified by remember { mutableStateOf(false) }
+    var newPersonInitPublicId by remember { mutableStateOf("") }
+    var showPeopleQrScanner by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
     var showRecordReturn by remember { mutableStateOf(false) }
     var showNewSub by remember { mutableStateOf(false) }
     var showNewEmi by remember { mutableStateOf(false) }
@@ -216,9 +234,25 @@ fun HisabKitabApp(vm: HisabViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    androidx.compose.runtime.LaunchedEffect(state.isReady, state.prefs.autoBillReminders) {
+        if (state.isReady) {
+            BillReminderWorker.sync(context, state.prefs.autoBillReminders)
+        }
+    }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        if (pendingEnableBillReminders) {
+            pendingEnableBillReminders = false
+            if (granted) {
+                vm.setAutoBillReminders(true)
+            } else {
+                vm.setAutoBillReminders(false)
+                vm.showToast("Allow notifications to enable automatic bill reminders")
+            }
+            return@rememberLauncherForActivityResult
+        }
         val pending = pendingNotificationReminder
         pendingNotificationReminder = null
         if (granted && pending != null) {
@@ -277,6 +311,12 @@ fun HisabKitabApp(vm: HisabViewModel) {
                         onOpenBills = { billsTab ->
                             vm.selectBillsTab(billsTab)
                             vm.selectTab(MainTab.BILLS)
+                        },
+                        onOpenProfile = { showProfile = true },
+                        notificationCount = notificationCount,
+                        onOpenNotifications = {
+                            if (state.prefs.signedInEmail.isNotBlank()) vm.refreshCloudSocial()
+                            showNotifications = true
                         }
                     )
 
@@ -294,13 +334,16 @@ fun HisabKitabApp(vm: HisabViewModel) {
                     )
 
                     MainTab.PEOPLE -> {
-                        val cloudSocialState by vm.cloudSocial.collectAsStateWithLifecycle()
                         val cloudUnread = cloudSocialState.inboxItems.count { it.state == "new" } +
                             cloudSocialState.connections.count { it.status == "pending" && it.direction == "incoming" }
                         PeopleScreen(
                             state = state,
                             onSelectFilter = vm::selectPeopleFilter,
-                            onNewPerson = { showNewPerson = true },
+                            onNewPerson = {
+                                newPersonInitVerified = false
+                                newPersonInitPublicId = ""
+                                showNewPerson = true
+                            },
                             onNewGroup = { showNewGroup = true },
                             onOpenPerson = { activePersonId = it },
                             onOpenGroup = { activeGroupId = it },
@@ -310,7 +353,8 @@ fun HisabKitabApp(vm: HisabViewModel) {
                                     vm.refreshCloudSocial()
                                     showCloudSocial = true
                                 }
-                            } else null
+                            } else null,
+                            onScanToAdd = { showPeopleQrScanner = true }
                         )
                     }
 
@@ -377,6 +421,7 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 onToggleHideAmounts = vm::setHideAmounts,
                 onToggleReducedMotion = vm::setReducedMotion,
                 onSelectLanguage = vm::setAppLanguage,
+                onSelectCurrency = vm::setCurrency,
                 onToggleAppLock = { enable ->
                     pinSetupMode = if (enable) PinSetupMode.CREATE else PinSetupMode.DISABLE
                 },
@@ -394,7 +439,43 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 },
                 onSignOut = {
                     vm.signOut()
+                },
+                onOpenProfile = {
+                    showProfile = true
+                },
+                onToggleAutoBillReminders = { enable ->
+                    if (enable && !PaymentReminderHelper.hasNotificationPermission(context) &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ) {
+                        pendingEnableBillReminders = true
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        vm.setAutoBillReminders(enable)
+                    }
                 }
+            )
+        }
+
+        // Full-screen Profile overlay (accessible from Home and Settings)
+        AnimatedVisibility(
+            visible = showProfile,
+            enter = slideInVertically { it / 6 } + fadeIn(),
+            exit = slideOutVertically { it / 6 } + fadeOut()
+        ) {
+            ProfileScreen(
+                prefs = state.prefs,
+                onBack = { showProfile = false },
+                onEditName = { showEditName = true },
+                onEditAvatar = { showEditUserAvatar = true },
+                onOpenAuth = {
+                    vm.clearAuthError()
+                    showAuthScreen = true
+                },
+                onOpenCloudSocial = {
+                    vm.refreshCloudSocial()
+                    showCloudSocial = true
+                },
+                onCopied = vm::showToast
             )
         }
 
@@ -575,18 +656,52 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 initialMode = addEntryMode,
                 presetPersonId = addEntryPresetPersonId,
                 onClose = { showAddEntry = false },
-                onAddNewPersonInline = { showNewPerson = true },
+                onAddNewPersonInline = {
+                    newPersonInitVerified = false
+                    newPersonInitPublicId = ""
+                    showNewPerson = true
+                },
                 onSaveExpense = vm::saveExpense,
                 onSaveDebt = vm::saveDebt
             )
         }
 
         // Modals & Dialogs
+        if (showNotifications) {
+            NotificationsSheet(
+                state = state,
+                socialState = cloudSocialState,
+                onDismiss = { showNotifications = false },
+                onAction = { action ->
+                    when (action) {
+                        NotificationAction.OpenCloud -> {
+                            vm.refreshCloudSocial()
+                            showCloudSocial = true
+                        }
+                        is NotificationAction.OpenBills -> {
+                            vm.selectBillsTab(action.tab)
+                            vm.selectTab(MainTab.BILLS)
+                        }
+                        is NotificationAction.OpenPerson -> {
+                            activePersonId = action.personId
+                        }
+                    }
+                }
+            )
+        }
         if (showNewPerson) {
             NewPersonSheet(
-                onDismiss = { showNewPerson = false },
-                onSave = { name, verified, avatarPreset, avatarPhotoPath ->
-                    vm.addPerson(name, verified, avatarPreset, avatarPhotoPath) { created ->
+                initialVerified = newPersonInitVerified,
+                initialPublicId = newPersonInitPublicId,
+                isSignedIn = state.prefs.signedInEmail.isNotBlank(),
+                onLookupUser = vm::lookupCloudUserDirect,
+                onDismiss = {
+                    showNewPerson = false
+                    newPersonInitVerified = false
+                    newPersonInitPublicId = ""
+                },
+                onSave = { name, verified, avatarPreset, avatarPhotoPath, publicId ->
+                    vm.addPerson(name, verified, avatarPreset, avatarPhotoPath, publicId) { created ->
                         addEntryPresetPersonId = created.id
                     }
                 }
@@ -756,7 +871,6 @@ fun HisabKitabApp(vm: HisabViewModel) {
             enter = slideInVertically { it / 5 } + fadeIn(),
             exit = slideOutVertically { it / 5 } + fadeOut()
         ) {
-            val cloudSocialState by vm.cloudSocial.collectAsStateWithLifecycle()
             CloudSocialSheet(
                 publicId = state.prefs.publicId,
                 socialState = cloudSocialState,
@@ -771,6 +885,22 @@ fun HisabKitabApp(vm: HisabViewModel) {
                 onSendSharedSettlement = { id, payer, amt, note -> vm.sendSharedSettlement(id, payer, amt, note) },
                 onRespondSharedSettlement = vm::respondSharedSettlement,
                 onOpenInboxItem = vm::openInboxItem
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showPeopleQrScanner,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(160))
+        ) {
+            QrScannerSheet(
+                onDismiss = { showPeopleQrScanner = false },
+                onScanned = { scannedId ->
+                    showPeopleQrScanner = false
+                    newPersonInitVerified = true
+                    newPersonInitPublicId = scannedId
+                    showNewPerson = true
+                }
             )
         }
 

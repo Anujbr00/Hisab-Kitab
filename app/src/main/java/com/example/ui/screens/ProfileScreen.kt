@@ -1,0 +1,627 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.AvatarStorage
+import com.example.data.UserPrefs
+import com.example.ui.components.HisabCard
+import com.example.ui.components.LocalReducedMotion
+import com.example.ui.components.ProfileAvatar
+import com.example.ui.components.pressClickable
+import com.example.ui.theme.HisabTheme
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+fun ProfileScreen(
+    prefs: UserPrefs,
+    onBack: () -> Unit,
+    onEditName: () -> Unit,
+    onEditAvatar: () -> Unit,
+    onOpenAuth: () -> Unit,
+    onOpenCloudSocial: () -> Unit,
+    onCopied: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler { onBack() }
+    val colors = HisabTheme.colors
+    val clipboard = LocalClipboardManager.current
+    val reducedMotion = LocalReducedMotion.current
+    val isSignedIn = prefs.signedInEmail.isNotBlank()
+    val hasPublicId = prefs.publicId.isNotBlank()
+
+    var photoExpanded by remember { mutableStateOf(false) }
+    var showQr by remember { mutableStateOf(false) }
+    var qrBitmap by remember(prefs.publicId) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(showQr, prefs.publicId) {
+        if (showQr && prefs.publicId.isNotBlank() && qrBitmap == null) {
+            qrBitmap = withContext(Dispatchers.Default) {
+                generateQrBitmap(prefs.publicId, sizePx = 720)
+            }
+        }
+    }
+
+    val expandedPhotoScale by animateFloatAsState(
+        targetValue = if (photoExpanded) 1f else 0.72f,
+        animationSpec = if (reducedMotion) {
+            tween(0)
+        } else {
+            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+        },
+        label = "profile_photo_expand_scale"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bg)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+        ) {
+            // Top bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.card)
+                        .border(1.dp, colors.border, CircleShape)
+                        .testTag("profile_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = stringResource(R.string.action_back),
+                        tint = colors.text
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.profile_title),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.7).sp
+                    ),
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 460.dp)
+                        .fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Circular profile picture — tapping expands with spring animation
+                    Box(
+                        contentAlignment = Alignment.BottomEnd
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(116.dp)
+                                .clip(CircleShape)
+                                .border(2.5.dp, colors.borderStrong, CircleShape)
+                                .padding(4.dp)
+                                .clip(CircleShape)
+                                .testTag("profile_avatar_expand_btn")
+                                .pressClickable(pressedScale = 0.94f) {
+                                    photoExpanded = true
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ProfileAvatar(
+                                name = prefs.username.ifBlank { "You" },
+                                avatarPreset = prefs.avatarPreset,
+                                avatarPhotoPath = prefs.avatarPhotoPath,
+                                size = 108.dp
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.primaryButtonBg,
+                            border = BorderStroke(2.dp, colors.bg),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .testTag("profile_edit_avatar_btn")
+                                .clickable(onClick = onEditAvatar)
+                        ) {
+                            Box(
+                                modifier = Modifier.size(34.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoCamera,
+                                    contentDescription = stringResource(R.string.profile_change_photo),
+                                    tint = colors.primaryButtonFg,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .testTag("profile_edit_name_btn")
+                            .clickable(onClick = onEditName)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = prefs.username.ifBlank { "You" },
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = stringResource(R.string.cd_edit_name),
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    Text(
+                        text = if (isSignedIn) prefs.signedInEmail else stringResource(R.string.settings_guest_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.profile_photo_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // Unique ID + QR Card
+                    HisabCard(padding = 18.dp, cornerRadius = 22.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.profile_unique_id_label),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.textMuted
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = when {
+                                        hasPublicId -> prefs.publicId
+                                        isSignedIn -> "Syncing ID…"
+                                        else -> "Sign in to get ID"
+                                    },
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum",
+                                        letterSpacing = 0.8.sp
+                                    ),
+                                    color = if (hasPublicId) colors.blue else colors.textMuted
+                                )
+                            }
+                            if (hasPublicId) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    IconButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(prefs.publicId))
+                                            onCopied("Copied ID ${prefs.publicId}")
+                                        },
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(colors.card2)
+                                            .border(1.dp, colors.border, CircleShape)
+                                            .testTag("profile_copy_id_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ContentCopy,
+                                            contentDescription = stringResource(R.string.profile_copy_id),
+                                            tint = colors.text,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { showQr = !showQr },
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(if (showQr) colors.primaryButtonBg else colors.blueSoft)
+                                            .border(1.dp, if (showQr) colors.primaryButtonBg else colors.blue.copy(alpha = 0.35f), CircleShape)
+                                            .testTag("profile_qr_toggle_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.QrCode2,
+                                            contentDescription = stringResource(R.string.profile_show_qr),
+                                            tint = if (showQr) colors.primaryButtonFg else colors.blue,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = if (isSignedIn) {
+                                stringResource(R.string.profile_unique_id_desc)
+                            } else {
+                                stringResource(R.string.profile_guest_id_desc)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted
+                        )
+
+                        AnimatedVisibility(
+                            visible = showQr && hasPublicId,
+                            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.9f),
+                            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.92f)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color.White,
+                                    border = BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier.size(220.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(14.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        val bmp = qrBitmap
+                                        if (bmp != null) {
+                                            Image(
+                                                bitmap = bmp,
+                                                contentDescription = stringResource(R.string.profile_qr_cd, prefs.publicId),
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = stringResource(R.string.profile_qr_hint, prefs.publicId),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textMuted,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        if (isSignedIn) {
+                            Button(
+                                onClick = onOpenCloudSocial,
+                                shape = RoundedCornerShape(999.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.primaryButtonBg,
+                                    contentColor = colors.primaryButtonFg
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("profile_open_cloud_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CloudSync,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.profile_connect_btn),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = onOpenAuth,
+                                shape = RoundedCornerShape(999.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.primaryButtonBg,
+                                    contentColor = colors.primaryButtonFg
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("profile_sign_in_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_sign_in_email),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    OutlinedButton(
+                        onClick = onEditAvatar,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, colors.borderStrong),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("profile_change_photo_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PhotoCamera,
+                            contentDescription = null,
+                            tint = colors.text,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.profile_change_photo),
+                            color = colors.text,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
+            }
+        }
+
+        // Animated expand popup when tapping the circular profile picture
+        AnimatedVisibility(
+            visible = photoExpanded,
+            enter = fadeIn(tween(if (reducedMotion) 0 else 200)),
+            exit = fadeOut(tween(if (reducedMotion) 0 else 160))
+        ) {
+            val savedBitmap = remember(prefs.avatarPhotoPath) {
+                AvatarStorage.loadBitmap(prefs.avatarPhotoPath)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.86f))
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) { photoExpanded = false }
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                IconButton(
+                    onClick = { photoExpanded = false },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .testTag("profile_photo_popup_close")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = Color.White
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = expandedPhotoScale
+                            scaleY = expandedPhotoScale
+                        }
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() }
+                        ) {}
+                ) {
+                    if (savedBitmap != null) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(2.dp, Color.White.copy(alpha = 0.28f)),
+                            color = colors.card,
+                            modifier = Modifier
+                                .widthIn(max = 300.dp)
+                                .fillMaxWidth(0.78f)
+                                .aspectRatio(3.5f / 4.5f)
+                        ) {
+                            Image(
+                                bitmap = savedBitmap,
+                                contentDescription = prefs.username,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "3.5 × 4.5 cm (${AvatarStorage.PROFILE_PHOTO_WIDTH} × ${AvatarStorage.PROFILE_PHOTO_HEIGHT} px)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.72f)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(240.dp)
+                                .clip(CircleShape)
+                                .border(3.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ProfileAvatar(
+                                name = prefs.username.ifBlank { "You" },
+                                avatarPreset = prefs.avatarPreset,
+                                avatarPhotoPath = prefs.avatarPhotoPath,
+                                size = 234.dp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Button(
+                        onClick = {
+                            photoExpanded = false
+                            onEditAvatar()
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color.Black
+                        ),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PhotoCamera,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.profile_change_photo),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? {
+    if (content.isBlank()) return null
+    return runCatching {
+        val hints = mapOf(
+            EncodeHintType.MARGIN to 1,
+            EncodeHintType.CHARACTER_SET to "UTF-8"
+        )
+        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+        val width = matrix.width
+        val height = matrix.height
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) {
+            val offset = y * width
+            for (x in 0 until width) {
+                pixels[offset + x] = if (matrix.get(x, y)) AndroidColor.BLACK else AndroidColor.WHITE
+            }
+        }
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            setPixels(pixels, 0, width, 0, 0, width, height)
+        }.asImageBitmap()
+    }.getOrNull()
+}

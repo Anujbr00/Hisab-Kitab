@@ -59,7 +59,10 @@ fun profilePresetForName(name: String): String {
  */
 object AvatarStorage {
     private const val DIR_NAME = "avatars"
-    private const val MAX_DIMENSION = 320
+    // Exact 3.5 x 4.5 cm passport aspect ratio (7:9) sized to save storage while staying crisp
+    const val PROFILE_PHOTO_WIDTH = 350
+    const val PROFILE_PHOTO_HEIGHT = 450
+    private const val JPEG_QUALITY = 82
     private val cache = LruCache<String, ImageBitmap>(32)
 
     private fun avatarsDir(context: Context): File {
@@ -68,8 +71,17 @@ object AvatarStorage {
         return dir
     }
 
-    /** Copies and downsamples a photo selected via Android Photo Picker into internal storage. */
-    suspend fun savePickedPhoto(context: Context, uri: Uri, ownerKey: String): String? =
+    /**
+     * Copies, EXIF-rotates, center-crops to 3.5 × 4.5 cm ratio (350 × 450 px), compresses,
+     * and saves a photo selected via Android Photo Picker into internal storage.
+     * Automatically deletes [previousPhotoPath] once the new file is safely written.
+     */
+    suspend fun savePickedPhoto(
+        context: Context,
+        uri: Uri,
+        ownerKey: String,
+        previousPhotoPath: String = ""
+    ): String? =
         withContext(Dispatchers.IO) {
             runCatching {
                 val resolver = context.contentResolver
@@ -80,8 +92,8 @@ object AvatarStorage {
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
 
                 var sampleSize = 1
-                while (bounds.outWidth / sampleSize > MAX_DIMENSION * 2 ||
-                    bounds.outHeight / sampleSize > MAX_DIMENSION * 2
+                while (bounds.outWidth / sampleSize > PROFILE_PHOTO_WIDTH * 2 ||
+                    bounds.outHeight / sampleSize > PROFILE_PHOTO_HEIGHT * 2
                 ) {
                     sampleSize *= 2
                 }
@@ -116,27 +128,44 @@ object AvatarStorage {
                     decoded
                 }
 
-                // Center-crop to a clean square before saving
-                val size = minOf(rotated.width, rotated.height)
-                val x = (rotated.width - size) / 2
-                val y = (rotated.height - size) / 2
-                val square = Bitmap.createBitmap(rotated, x, y, size, size)
-                val scaled = if (size > MAX_DIMENSION) {
-                    Bitmap.createScaledBitmap(square, MAX_DIMENSION, MAX_DIMENSION, true)
+                // Center-crop to exact 3.5 × 4.5 cm (7:9) portrait ratio
+                val targetRatio = 3.5f / 4.5f
+                val srcW = rotated.width
+                val srcH = rotated.height
+                val srcRatio = srcW.toFloat() / srcH.toFloat()
+                val cropW: Int
+                val cropH: Int
+                if (srcRatio > targetRatio) {
+                    cropH = srcH
+                    cropW = (srcH * targetRatio).toInt().coerceIn(1, srcW)
                 } else {
-                    square
+                    cropW = srcW
+                    cropH = (srcW / targetRatio).toInt().coerceIn(1, srcH)
+                }
+                val x = (srcW - cropW) / 2
+                val y = (srcH - cropH) / 2
+                val cropped = Bitmap.createBitmap(rotated, x, y, cropW, cropH)
+                val scaled = if (cropW != PROFILE_PHOTO_WIDTH || cropH != PROFILE_PHOTO_HEIGHT) {
+                    Bitmap.createScaledBitmap(cropped, PROFILE_PHOTO_WIDTH, PROFILE_PHOTO_HEIGHT, true)
+                } else {
+                    cropped
                 }
 
                 val fileName = "${ownerKey}_${System.currentTimeMillis()}.jpg"
                 val outFile = File(avatarsDir(context), fileName)
                 FileOutputStream(outFile).use { fos ->
-                    scaled.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+                    scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, fos)
+                }
+
+                // Delete previous photo automatically after the new photo is written
+                if (previousPhotoPath.isNotBlank() && previousPhotoPath != outFile.absolutePath) {
+                    deleteFileQuietly(previousPhotoPath)
                 }
 
                 cache.put(outFile.absolutePath, scaled.asImageBitmap())
                 if (rotated !== decoded) decoded.recycle()
-                if (square !== rotated) rotated.recycle()
-                if (scaled !== square) square.recycle()
+                if (cropped !== rotated) rotated.recycle()
+                if (scaled !== cropped) cropped.recycle()
                 outFile.absolutePath
             }.getOrNull()
         }

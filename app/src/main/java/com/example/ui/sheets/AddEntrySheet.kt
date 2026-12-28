@@ -1,6 +1,11 @@
 package com.example.ui.sheets
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,30 +20,27 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -50,12 +52,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -68,8 +72,12 @@ import com.example.data.formatInr
 import com.example.data.hasOperator
 import com.example.data.todayIso
 import com.example.ui.components.CalculatorKeypad
+import com.example.ui.components.HisabDateField
+import com.example.ui.components.HisabDropdown
+import com.example.ui.components.HisabLabeledField
 import com.example.ui.components.PersonAvatar
 import com.example.ui.components.SegmentedControl
+import com.example.ui.components.VerifiedTick
 import com.example.ui.theme.HisabTheme
 
 @Composable
@@ -84,6 +92,7 @@ fun AddEntrySheet(
 ) {
     BackHandler(onBack = onClose)
     val colors = HisabTheme.colors
+    val focusManager = LocalFocusManager.current
 
     var mode by remember { mutableStateOf(initialMode) }
     var expr by remember { mutableStateOf("0") }
@@ -94,24 +103,12 @@ fun AddEntrySheet(
     var selectedPersonId by remember(presetPersonId, people) {
         mutableStateOf(presetPersonId ?: people.firstOrNull()?.id ?: "")
     }
-    var personMenuOpen by remember { mutableStateOf(false) }
-    var methodMenuOpen by remember { mutableStateOf(false) }
+    var noteFocused by remember { mutableStateOf(false) }
 
     val amount = evalMathExpression(expr)
     val isDebt = mode != AddMode.EXPENSE
     val selectedPerson = people.find { it.id == selectedPersonId }
     val canSave = amount > 0.0 && (!isDebt || selectedPerson != null)
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = colors.card,
-        unfocusedContainerColor = colors.card,
-        focusedBorderColor = colors.borderStrong,
-        unfocusedBorderColor = colors.border,
-        focusedTextColor = colors.text,
-        unfocusedTextColor = colors.text,
-        focusedPlaceholderColor = colors.textMuted,
-        unfocusedPlaceholderColor = colors.textMuted
-    )
 
     Column(
         modifier = Modifier
@@ -130,7 +127,10 @@ fun AddEntrySheet(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             IconButton(
-                onClick = onClose,
+                onClick = {
+                    focusManager.clearFocus()
+                    onClose()
+                },
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(colors.card)
@@ -146,31 +146,39 @@ fun AddEntrySheet(
             SegmentedControl(
                 options = AddMode.entries.map { it.label },
                 selectedIndex = mode.ordinal,
-                onSelect = { mode = AddMode.entries[it] },
+                onSelect = {
+                    focusManager.clearFocus()
+                    mode = AddMode.entries[it]
+                },
                 modifier = Modifier.weight(1f),
                 testTagPrefix = "add_mode"
             )
         }
         HorizontalDivider(color = colors.border, thickness = 1.dp)
 
-        // Flexible middle section: amount centers vertically in all remaining space;
-        // fields sit directly above the keypad and scroll safely on small screens or IME open.
+        // Balanced scrollable middle section: compact amount hero + form fields right above keypad
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
                     .fillMaxWidth()
-                    .clipToBounds()
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                    .heightIn(min = 76.dp, max = 140.dp)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    ) { focusManager.clearFocus() }
+                    .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "₹$expr",
+                        text = "${com.example.ui.theme.LocalAppCurrency.current.symbol}$expr",
                         style = MaterialTheme.typography.displayLarge.copy(
                             fontSize = 46.sp,
                             fontFeatureSettings = "tnum"
@@ -194,275 +202,211 @@ fun AddEntrySheet(
             }
 
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 16.dp)
-            ) {
-            if (isDebt) {
-                val isVerified = selectedPerson?.verified == true
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (isVerified) colors.blueSoft else colors.card2
-                    ) {
-                        Text(
-                            text = if (isVerified) {
-                                "Awaits ${selectedPerson?.name}'s confirmation (grey)"
-                            } else {
-                                "Private note · updates immediately"
-                            },
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (isVerified) Color(0xFF60A5FA) else colors.textMuted,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Person (blue tick = verified app user)",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.textMuted
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        Surface(
-                            shape = RoundedCornerShape(13.dp),
-                            color = colors.card,
-                            border = BorderStroke(1.dp, colors.border),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .testTag("add_person_selector")
-                                .clickable { personMenuOpen = true }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    if (selectedPerson != null) {
-                                        PersonAvatar(
-                                            person = selectedPerson,
-                                            size = 28.dp,
-                                            showVerifiedBadge = selectedPerson.verified
-                                        )
-                                    }
-                                    Text(
-                                        text = selectedPerson?.let { it.name + if (it.verified) " ✓" else "" }
-                                            ?: "Select person",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = if (selectedPerson != null) colors.text else colors.textMuted
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Filled.KeyboardArrowDown,
-                                    contentDescription = "Choose person",
-                                    tint = colors.textMuted
-                                )
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = personMenuOpen,
-                            onDismissRequest = { personMenuOpen = false },
-                            containerColor = colors.card2
-                        ) {
-                            people.forEach { p ->
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        PersonAvatar(
-                                            person = p,
-                                            size = 28.dp,
-                                            showVerifiedBadge = p.verified
-                                        )
-                                    },
-                                    text = {
-                                        Text(
-                                            text = p.name + if (p.verified) " ✓" else "",
-                                            color = colors.text
-                                        )
-                                    },
-                                    onClick = {
-                                        selectedPersonId = p.id
-                                        personMenuOpen = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.card2,
-                        border = BorderStroke(1.dp, colors.border),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .testTag("add_person_inline_btn")
-                            .clickable(onClick = onAddNewPersonInline)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("+ New", style = MaterialTheme.typography.labelLarge, color = colors.text)
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                placeholder = { Text("Add a note (e.g., Dinner, cab, tickets)") },
-                singleLine = true,
-                shape = RoundedCornerShape(13.dp),
-                colors = fieldColors,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("add_note_input")
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Date", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = date,
-                        onValueChange = { date = it },
-                        singleLine = true,
-                        shape = RoundedCornerShape(13.dp),
-                        colors = fieldColors,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Method", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Box {
-                        Surface(
-                            shape = RoundedCornerShape(13.dp),
-                            color = colors.card,
-                            border = BorderStroke(1.dp, colors.border),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .clickable { methodMenuOpen = true }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(method, color = colors.text, style = MaterialTheme.typography.bodyLarge)
-                                Icon(Icons.Filled.KeyboardArrowDown, null, tint = colors.textMuted)
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = methodMenuOpen,
-                            onDismissRequest = { methodMenuOpen = false },
-                            containerColor = colors.card2
-                        ) {
-                            PaymentMethods.forEach { m ->
-                                DropdownMenuItem(
-                                    text = { Text(m, color = colors.text) },
-                                    onClick = {
-                                        method = m
-                                        methodMenuOpen = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (!isDebt) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Category",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.textMuted
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    DefaultCategories.forEach { cat ->
-                        val active = categoryId == cat.id
+                if (isDebt) {
+                    val isVerified = selectedPerson?.verified == true
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = if (active) colors.primaryButtonBg else colors.card,
-                            border = BorderStroke(1.dp, if (active) Color.Transparent else colors.border),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { categoryId = cat.id }
+                            color = if (isVerified) colors.blueSoft else colors.card2
                         ) {
+                            Text(
+                                text = if (isVerified) {
+                                    "Awaits ${selectedPerson?.name}'s confirmation (grey)"
+                                } else {
+                                    "Saved on this device · updates balance right away"
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isVerified) colors.blue else colors.textMuted,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    HisabDropdown(
+                        label = "Person",
+                        items = people,
+                        selectedItem = selectedPerson,
+                        onSelect = { selectedPersonId = it.id },
+                        placeholder = "Select person",
+                        anchorTestTag = "add_person_selector",
+                        isSelected = { item, sel -> item.id == sel?.id },
+                        itemKey = { it.id },
+                        anchorContent = { p ->
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = cat.icon,
-                                    contentDescription = null,
-                                    tint = if (active) colors.primaryButtonFg else cat.color,
-                                    modifier = Modifier.size(16.dp)
+                                if (p != null) {
+                                    PersonAvatar(
+                                        person = p,
+                                        size = 28.dp,
+                                        showVerifiedBadge = p.verified
+                                    )
+                                }
+                                Text(
+                                    text = p?.name ?: "Select person",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (p != null) colors.text else colors.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (p?.verified == true) {
+                                    VerifiedTick()
+                                }
+                            }
+                        },
+                        rowContent = { p, selected ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                PersonAvatar(
+                                    person = p,
+                                    size = 30.dp,
+                                    showVerifiedBadge = p.verified
                                 )
                                 Text(
-                                    text = cat.name,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) colors.primaryButtonFg else colors.textMuted
+                                    text = p.name,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                    ),
+                                    color = colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
+                                if (p.verified) {
+                                    VerifiedTick()
+                                }
+                            }
+                        },
+                        footerLabel = "+ New person",
+                        footerTestTag = "add_person_inline_btn",
+                        onFooterClick = {
+                            focusManager.clearFocus()
+                            onAddNewPersonInline()
+                        }
+                    )
+                }
+
+                HisabLabeledField(
+                    label = "Note",
+                    value = note,
+                    onValueChange = { note = it },
+                    placeholder = "Dinner, cab, tickets…",
+                    inputTestTag = "add_note_input",
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    onFocusChanged = { noteFocused = it.isFocused }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HisabDateField(
+                        label = "Date",
+                        dateIso = date,
+                        onDateSelected = {
+                            focusManager.clearFocus()
+                            date = it
+                        },
+                        testTag = "add_date_field",
+                        modifier = Modifier.weight(1f)
+                    )
+                    HisabDropdown(
+                        label = "Method",
+                        items = PaymentMethods,
+                        selectedItem = method,
+                        onSelect = {
+                            focusManager.clearFocus()
+                            method = it
+                        },
+                        anchorTestTag = "add_method_selector",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (!isDebt) {
+                    Column {
+                        Text(
+                            text = "Category",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textMuted,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            DefaultCategories.forEach { cat ->
+                                val active = categoryId == cat.id
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (active) colors.primaryButtonBg else colors.card,
+                                    border = BorderStroke(1.dp, if (active) Color.Transparent else colors.border),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            focusManager.clearFocus()
+                                            categoryId = cat.id
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = cat.icon,
+                                            contentDescription = null,
+                                            tint = if (active) colors.primaryButtonFg else cat.color,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = cat.name,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (active) colors.primaryButtonFg else colors.textMuted
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
             }
         }
 
-        // Sticky keypad footer
+        // Sticky keypad footer — hides calculator keypad automatically when Note field is focused
         Surface(
             color = colors.card,
             border = BorderStroke(1.dp, colors.border)
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                CalculatorKeypad(
-                    onKeyPress = { k ->
-                        expr = updateExpr(expr, k)
+                AnimatedVisibility(
+                    visible = !noteFocused,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column {
+                        CalculatorKeypad(
+                            onKeyPress = { k ->
+                                expr = updateExpr(expr, k)
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+                }
                 Button(
                     onClick = {
+                        focusManager.clearFocus()
                         if (mode == AddMode.EXPENSE) {
                             onSaveExpense(amount, date, categoryId, note, method)
                         } else {
@@ -476,8 +420,8 @@ fun AddEntrySheet(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryButtonBg,
                         contentColor = colors.primaryButtonFg,
-                        disabledContainerColor = colors.primaryButtonBg.copy(alpha = 0.3f),
-                        disabledContentColor = colors.primaryButtonFg.copy(alpha = 0.5f)
+                        disabledContainerColor = colors.card3,
+                        disabledContentColor = colors.text.copy(alpha = 0.65f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -485,7 +429,7 @@ fun AddEntrySheet(
                         .testTag("add_save_button")
                 ) {
                     Text(
-                        text = "Save",
+                        text = if (noteFocused) "Done · Save" else "Save",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                 }

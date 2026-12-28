@@ -38,6 +38,8 @@ class UserPreferencesRepository(private val context: Context) {
         val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
         val APP_LOCK_PIN_SALT = stringPreferencesKey("app_lock_pin_salt")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val AUTO_BILL_REMINDERS = booleanPreferencesKey("auto_bill_reminders")
+        val APP_CURRENCY = stringPreferencesKey("app_currency")
     }
 
     private fun profileKey(prefs: Preferences, key: Preferences.Key<String>): Preferences.Key<String> {
@@ -64,6 +66,8 @@ class UserPreferencesRepository(private val context: Context) {
             val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.DARK
             val langCode = prefs[Keys.APP_LANGUAGE] ?: AppLanguage.ENGLISH.code
             val appLanguage = AppLanguage.entries.firstOrNull { it.code == langCode } ?: AppLanguage.ENGLISH
+            val currCode = prefs[Keys.APP_CURRENCY] ?: AppCurrency.INR.code
+            val appCurrency = AppCurrency.entries.firstOrNull { it.code == currCode } ?: AppCurrency.INR
             UserPrefs(
                 username = prefs[profileKey(prefs, Keys.USERNAME)] ?: "You",
                 signedInEmail = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[Keys.SIGNED_IN_EMAIL].orEmpty(),
@@ -81,7 +85,9 @@ class UserPreferencesRepository(private val context: Context) {
                 appLockBiometric = prefs[Keys.APP_LOCK_BIOMETRIC] ?: false,
                 appLockPinHash = prefs[Keys.APP_LOCK_PIN_HASH] ?: "",
                 appLockPinSalt = prefs[Keys.APP_LOCK_PIN_SALT] ?: "",
-                appLanguage = appLanguage
+                appLanguage = appLanguage,
+                autoBillReminders = prefs[Keys.AUTO_BILL_REMINDERS] ?: true,
+                currency = appCurrency
             )
         }
 
@@ -164,6 +170,18 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setAppLanguage(language: AppLanguage) {
         context.hisabDataStore.edit {
             it[Keys.APP_LANGUAGE] = language.code
+        }
+    }
+
+    suspend fun setAutoBillReminders(enabled: Boolean) {
+        context.hisabDataStore.edit {
+            it[Keys.AUTO_BILL_REMINDERS] = enabled
+        }
+    }
+
+    suspend fun setCurrency(currency: AppCurrency) {
+        context.hisabDataStore.edit {
+            it[Keys.APP_CURRENCY] = currency.code
         }
     }
 

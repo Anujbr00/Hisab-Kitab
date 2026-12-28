@@ -296,6 +296,20 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
     }
 
+    suspend fun lookupCloudUserDirect(query: String): Result<com.example.data.CloudUserLookup> {
+        val clean = query.trim()
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Enter a unique ID (e.g., HK-7X4M9P)."))
+        val token = repo.prefs.sessionToken()
+            ?: return Result.failure(IllegalStateException("Sign in to verify user IDs online."))
+        return try {
+            Result.success(com.example.data.CloudSocialApi.lookupUser(token, clean))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
     fun sendConnectionRequest(query: String) {
         val clean = query.trim()
         if (clean.isEmpty()) return
@@ -633,6 +647,12 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         repo.prefs.setThemeMode(mode)
     }
 
+    fun setCurrency(currency: com.example.data.AppCurrency) = viewModelScope.launch {
+        com.example.data.CurrencyConfig.current = currency
+        repo.prefs.setCurrency(currency)
+        showToast("Currency set to ${currency.label}")
+    }
+
     fun toggleSimplifyDebts() = viewModelScope.launch {
         repo.prefs.setSimplifyDebts(!uiState.value.prefs.simplifyDebts)
     }
@@ -644,6 +664,11 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
         repo.prefs.setAvatar(avatarPreset, avatarPhotoPath)
         showToast("Profile avatar updated")
+    }
+
+    fun setAutoBillReminders(enabled: Boolean) = viewModelScope.launch {
+        repo.prefs.setAutoBillReminders(enabled)
+        showToast(if (enabled) "Automatic bill reminders enabled" else "Automatic bill reminders paused")
     }
 
     // Expenses & Debts
@@ -658,7 +683,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                 method = method
             )
             repo.addExpense(exp)
-            showToast("Saved ₹${amount.toLong().takeIf { amount % 1.0 == 0.0 } ?: amount}") {
+            showToast("Saved ${com.example.data.CurrencyConfig.symbol}${amount.toLong().takeIf { amount % 1.0 == 0.0 } ?: amount}") {
                 repo.deleteExpense(exp.id)
             }
         }
@@ -714,18 +739,28 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         verified: Boolean,
         avatarPreset: String = "",
         avatarPhotoPath: String = "",
+        publicId: String = "",
         onCreated: (PersonEntity) -> Unit = {}
     ) = viewModelScope.launch {
         if (name.isBlank()) return@launch
+        val cleanId = if (verified) publicId.trim().uppercase() else ""
         val created = repo.addPerson(
             name = name,
             verified = verified,
             avatarPreset = avatarPreset,
             avatarPhotoPath = avatarPhotoPath,
-            profileAvatarKey = if (verified) profilePresetForName(name) else ""
+            profileAvatarKey = if (verified) profilePresetForName(name) else "",
+            publicId = cleanId
         )
         onCreated(created)
         showToast("Added ${created.name}")
+        if (verified && cleanId.isNotBlank() && uiState.value.prefs.signedInEmail.isNotBlank()) {
+            val token = repo.prefs.sessionToken()
+            if (token != null) {
+                runCatching { com.example.data.CloudSocialApi.requestConnection(token, cleanId) }
+                    .onSuccess { refreshCloudSocial() }
+            }
+        }
     }
 
     fun updatePersonAvatar(personId: String, avatarPreset: String, avatarPhotoPath: String) =

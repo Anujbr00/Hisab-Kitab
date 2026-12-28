@@ -99,7 +99,12 @@ fun AvatarPickerControls(
         if (uri != null) {
             isSavingPhoto = true
             scope.launch {
-                val savedPath = AvatarStorage.savePickedPhoto(context, uri, ownerKey)
+                val savedPath = AvatarStorage.savePickedPhoto(
+                    context = context,
+                    uri = uri,
+                    ownerKey = ownerKey,
+                    previousPhotoPath = selectedPhotoPath
+                )
                 isSavingPhoto = false
                 if (savedPath != null) onPhotoPicked(savedPath)
             }
@@ -160,7 +165,7 @@ fun AvatarPickerControls(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         SegmentedControl(
             options = listOf("Male (15)", "Female (15)"),
             selectedIndex = genderTab,

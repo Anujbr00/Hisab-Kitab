@@ -36,6 +36,7 @@ import com.example.data.BillsTab
 import com.example.data.LoanEntity
 import com.example.data.SubscriptionEntity
 import com.example.data.computeEmiSchedule
+import com.example.data.formatDisplayDate
 import com.example.data.formatInr
 import com.example.ui.components.EmiLogoBadge
 import com.example.ui.components.HisabCard
@@ -167,7 +168,7 @@ fun BillsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "${sub.cycle.replaceFirstChar { it.titlecase(Locale.getDefault()) }} · Due ${sub.nextDue}",
+                                    text = "${sub.cycle.replaceFirstChar { it.titlecase(Locale.getDefault()) }} · Due ${formatDisplayDate(sub.nextDue)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.textMuted
                                 )
@@ -231,7 +232,7 @@ fun BillsScreen(
                             )
                         }
                         Text(
-                            text = "${state.loans.size} loan(s)",
+                            text = "${state.loans.size} ${if (state.loans.size == 1) "loan" else "loans"}",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textMuted
                         )
@@ -277,7 +278,7 @@ fun BillsScreen(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "${loan.paidCount}/${loan.tenure} paid · ${loan.rate}% p.a. · Payoff ${schedule.payoffDate}",
+                                        text = "${loan.paidCount}/${loan.tenure} paid · ${loan.rate}% p.a. · Payoff ${formatDisplayDate(schedule.payoffDate)}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.textMuted
                                     )

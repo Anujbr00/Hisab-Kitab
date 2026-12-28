@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GroupEntity::class,
         GroupItemEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class HisabDatabase : RoomDatabase() {
@@ -98,13 +98,20 @@ abstract class HisabDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE people ADD COLUMN publicId TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Synchronized
         fun getInstance(context: Context, account: String = ""): HisabDatabase {
             require(account.matches(Regex("[a-zA-Z0-9_-]*")))
             val name = if (account.isEmpty()) "hisabkitab.db" else "hisabkitab-account-$account.db"
             return instances.getOrPut(name) {
                 Room.databaseBuilder(context.applicationContext, HisabDatabase::class.java, name)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .build()
             }
         }
     }

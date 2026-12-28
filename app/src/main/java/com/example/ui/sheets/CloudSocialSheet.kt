@@ -53,8 +53,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.CloudConnection
+import com.example.data.formatDisplayDate
 import com.example.data.formatInr
 import com.example.ui.components.HisabCard
+import com.example.ui.components.HisabLabeledField
 import com.example.ui.components.SegmentedControl
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabViewModel
@@ -257,15 +259,15 @@ fun CloudSocialSheet(
                                     color = colors.text
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
+                                HisabLabeledField(
+                                    label = "HK-7X4M9P or email",
                                     value = searchQuery,
                                     onValueChange = {
                                         searchQuery = it
                                         onClearLookup()
                                     },
-                                    label = { Text("HK-7X4M9P or email") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
+                                    placeholder = "HK-7X4M9P",
+                                    inputTestTag = "cloud_lookup_input"
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -377,7 +379,7 @@ fun CloudSocialSheet(
                                             Text(text = debt.note, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
                                         }
                                         Text(
-                                            text = "${debt.status} · ${debt.delivery.label} · ${debt.entryDate}",
+                                            text = "${debt.status} · ${debt.delivery.label} · ${formatDisplayDate(debt.entryDate)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.textMuted
                                         )
@@ -425,7 +427,7 @@ fun CloudSocialSheet(
                                             Text(text = s.note, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
                                         }
                                         Text(
-                                            text = "${s.status} · ${s.delivery.label} · ${s.paidOn}",
+                                            text = "${s.status} · ${s.delivery.label} · ${formatDisplayDate(s.paidOn)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.textMuted
                                         )
@@ -468,8 +470,12 @@ fun CloudSocialSheet(
         var firstOption by remember { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { sendTarget = null },
+            containerColor = colors.card,
             title = {
-                Text(if (sendIsSettlement) "Send Settlement to ${target.displayName}" else "Send Shared Debt to ${target.displayName}")
+                Text(
+                    if (sendIsSettlement) "Send Settlement to ${target.displayName}" else "Send Shared Debt to ${target.displayName}",
+                    color = colors.text
+                )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -479,20 +485,20 @@ fun CloudSocialSheet(
                         onSelect = { firstOption = it == 0 },
                         testTagPrefix = "cloud_send_dir"
                     )
-                    OutlinedTextField(
+                    HisabLabeledField(
+                        label = "Amount (${com.example.ui.theme.LocalAppCurrency.current.symbol})",
                         value = amountStr,
                         onValueChange = { amountStr = it },
-                        label = { Text("Amount (₹)") },
+                        placeholder = "500",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        inputTestTag = "cloud_send_amount"
                     )
-                    OutlinedTextField(
+                    HisabLabeledField(
+                        label = "Note (optional)",
                         value = noteStr,
                         onValueChange = { noteStr = it },
-                        label = { Text("Note (optional)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        placeholder = "Dinner split",
+                        inputTestTag = "cloud_send_note"
                     )
                 }
             },

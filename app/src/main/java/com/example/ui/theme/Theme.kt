@@ -16,8 +16,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.example.data.AppCurrency
 import com.example.data.AppLanguage
 import com.example.data.AppThemeMode
+import com.example.data.CurrencyConfig
 import java.util.Locale
 
 @Immutable
@@ -126,13 +128,16 @@ object HisabTheme {
 }
 
 val LocalHostActivity = staticCompositionLocalOf<androidx.fragment.app.FragmentActivity?> { null }
+val LocalAppCurrency = staticCompositionLocalOf { AppCurrency.INR }
 
 @Composable
 fun HisabKitabTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
     appLanguage: AppLanguage = AppLanguage.ENGLISH,
+    appCurrency: AppCurrency = AppCurrency.INR,
     content: @Composable () -> Unit
 ) {
+    CurrencyConfig.current = appCurrency
     val useDark = when (themeMode) {
         AppThemeMode.AUTO -> isSystemInDarkTheme()
         AppThemeMode.LIGHT -> false
@@ -172,11 +177,17 @@ fun HisabKitabTheme(
         }
     }
 
-    CompositionLocalProvider(
-        LocalHisabColors provides customColors,
-        LocalHostActivity provides hostActivity,
-        LocalContext provides localizedContext
-    ) {
+    val baseProviders = buildList {
+        add(LocalHisabColors provides customColors)
+        add(LocalHostActivity provides hostActivity)
+        add(LocalContext provides localizedContext)
+        add(LocalAppCurrency provides appCurrency)
+        if (hostActivity != null) {
+            add(androidx.activity.compose.LocalActivityResultRegistryOwner provides hostActivity)
+        }
+    }.toTypedArray()
+
+    CompositionLocalProvider(*baseProviders) {
         MaterialTheme(
             colorScheme = materialScheme,
             typography = Typography,

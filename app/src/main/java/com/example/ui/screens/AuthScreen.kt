@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.HisabLabeledField
 import com.example.ui.components.LocalReducedMotion
 import com.example.ui.components.SegmentedControl
 import com.example.ui.theme.HisabTheme
@@ -224,20 +225,20 @@ fun AuthScreen(
                         enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically() + fadeIn(),
                         exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically() + fadeOut()
                     ) {
-                        OutlinedTextField(
+                        HisabLabeledField(
+                            label = stringResource(R.string.auth_label_name),
                             value = fullName,
                             onValueChange = {
                                 fullName = it
                                 if (errorMessage != null) onClearError()
                             },
-                            label = { Text(stringResource(R.string.auth_label_name)) },
+                            placeholder = "Your name",
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Outlined.PersonOutline,
                                     contentDescription = null
                                 )
                             },
-                            singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 capitalization = KeyboardCapitalization.Words,
                                 imeAction = ImeAction.Next
@@ -245,28 +246,24 @@ fun AuthScreen(
                             keyboardActions = KeyboardActions(
                                 onNext = { focusManager.moveFocus(FocusDirection.Down) }
                             ),
-                            shape = fieldShape,
-                            colors = fieldColors,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("auth_name_input")
+                            inputTestTag = "auth_name_input"
                         )
                     }
 
-                    OutlinedTextField(
+                    HisabLabeledField(
+                        label = stringResource(R.string.auth_label_email),
                         value = email,
                         onValueChange = {
                             email = it
                             if (errorMessage != null) onClearError()
                         },
-                        label = { Text(stringResource(R.string.auth_label_email)) },
+                        placeholder = "you@example.com",
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Outlined.Email,
                                 contentDescription = null
                             )
                         },
-                        singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
                             imeAction = ImeAction.Next
@@ -274,20 +271,17 @@ fun AuthScreen(
                         keyboardActions = KeyboardActions(
                             onNext = { focusManager.moveFocus(FocusDirection.Down) }
                         ),
-                        shape = fieldShape,
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("auth_email_input")
+                        inputTestTag = "auth_email_input"
                     )
 
-                    OutlinedTextField(
+                    HisabLabeledField(
+                        label = stringResource(R.string.auth_label_password),
                         value = password,
                         onValueChange = {
                             password = it
                             if (errorMessage != null) onClearError()
                         },
-                        label = { Text(stringResource(R.string.auth_label_password)) },
+                        placeholder = "••••••••",
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Outlined.Lock,
@@ -308,7 +302,6 @@ fun AuthScreen(
                             }
                         },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = if (isSignUp) ImeAction.Next else ImeAction.Done
@@ -317,11 +310,7 @@ fun AuthScreen(
                             onNext = { focusManager.moveFocus(FocusDirection.Down) },
                             onDone = { submitAction() }
                         ),
-                        shape = fieldShape,
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("auth_password_input")
+                        inputTestTag = "auth_password_input"
                     )
 
                     AnimatedVisibility(
@@ -330,13 +319,14 @@ fun AuthScreen(
                         exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically() + fadeOut()
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            HisabLabeledField(
+                                label = stringResource(R.string.auth_label_confirm_password),
                                 value = confirmPassword,
                                 onValueChange = {
                                     confirmPassword = it
                                     if (errorMessage != null) onClearError()
                                 },
-                                label = { Text(stringResource(R.string.auth_label_confirm_password)) },
+                                placeholder = "••••••••",
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Outlined.Lock,
@@ -344,7 +334,6 @@ fun AuthScreen(
                                     )
                                 },
                                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                singleLine = true,
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Password,
                                     imeAction = ImeAction.Done
@@ -352,11 +341,7 @@ fun AuthScreen(
                                 keyboardActions = KeyboardActions(
                                     onDone = { submitAction() }
                                 ),
-                                shape = fieldShape,
-                                colors = fieldColors,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("auth_confirm_password_input")
+                                inputTestTag = "auth_confirm_password_input"
                             )
                             Text(
                                 text = stringResource(R.string.auth_hint_password_length),

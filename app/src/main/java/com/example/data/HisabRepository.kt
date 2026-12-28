@@ -159,7 +159,8 @@ class HisabRepository(
         verified: Boolean,
         avatarPreset: String = "",
         avatarPhotoPath: String = "",
-        profileAvatarKey: String = ""
+        profileAvatarKey: String = "",
+        publicId: String = ""
     ): PersonEntity {
         val cleanName = name.trim()
         val person = PersonEntity(
@@ -168,7 +169,8 @@ class HisabRepository(
             verified = verified,
             avatarPreset = if (verified) "" else avatarPreset,
             avatarPhotoPath = if (verified) "" else avatarPhotoPath,
-            profileAvatarKey = if (verified) profileAvatarKey.ifBlank { profilePresetForName(cleanName) } else ""
+            profileAvatarKey = if (verified) profileAvatarKey.ifBlank { profilePresetForName(cleanName) } else "",
+            publicId = if (verified) publicId.trim().uppercase() else ""
         )
         dao.insertPerson(person)
         return person

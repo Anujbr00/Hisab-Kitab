@@ -516,21 +516,17 @@ private fun PersonalizeSlide(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        OutlinedTextField(
+        com.example.ui.components.HisabLabeledField(
+            label = stringResource(R.string.onboarding_name_label),
             value = nameInput,
             onValueChange = onNameChange,
-            label = { Text(stringResource(R.string.onboarding_name_label)) },
-            placeholder = { Text(stringResource(R.string.onboarding_name_placeholder)) },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            colors = fieldColors,
+            placeholder = stringResource(R.string.onboarding_name_placeholder),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
                 imeAction = ImeAction.Done
             ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("onboarding_name_input")
+            inputTestTag = "onboarding_name_input",
+            modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(20.dp))

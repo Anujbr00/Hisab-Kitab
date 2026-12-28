@@ -759,7 +759,7 @@ fun GroupAddTxSheet(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)
         ) {
             Text(
-                text = "₹$expr",
+                text = "${com.example.ui.theme.LocalAppCurrency.current.symbol}$expr",
                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp, fontFeatureSettings = "tnum"),
                 color = colors.text,
                 textAlign = TextAlign.Center,
@@ -774,28 +774,15 @@ fun GroupAddTxSheet(
             )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(modifier = Modifier.weight(1f)) {
-                    Surface(
-                        shape = RoundedCornerShape(13.dp),
-                        color = colors.card,
-                        border = BorderStroke(1.dp, colors.border),
-                        modifier = Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(13.dp)).clickable { catMenu = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(category, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1)
-                            Icon(Icons.Filled.KeyboardArrowDown, null, tint = colors.textMuted)
-                        }
-                    }
-                    DropdownMenu(expanded = catMenu, onDismissRequest = { catMenu = false }, containerColor = colors.card2) {
-                        GroupCategories.forEach { c ->
-                            DropdownMenuItem(text = { Text(c, color = colors.text) }, onClick = { category = c; catMenu = false })
-                        }
-                    }
-                }
+                com.example.ui.components.HisabDropdown(
+                    label = "",
+                    items = GroupCategories,
+                    selectedItem = category,
+                    onSelect = { category = it },
+                    fieldHeightMinDp = 56,
+                    anchorTestTag = "group_tx_category_dropdown",
+                    modifier = Modifier.weight(1f)
+                )
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -812,24 +799,19 @@ fun GroupAddTxSheet(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(if (mode == "loan") "Lent by" else "Paid by", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                    Box {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = colors.card2,
-                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { paidMenu = true }
-                        ) {
-                            Text(paidBy, style = MaterialTheme.typography.labelLarge, color = colors.text, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
-                        }
-                        DropdownMenu(expanded = paidMenu, onDismissRequest = { paidMenu = false }, containerColor = colors.card2) {
-                            group.members.forEach { m ->
-                                DropdownMenuItem(text = { Text(m, color = colors.text) }, onClick = { paidBy = m; paidMenu = false })
-                            }
-                        }
-                    }
-                    Text(if (mode == "loan") "lent money to" else "split equally", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                    com.example.ui.components.HisabDropdown(
+                        label = "",
+                        items = group.members,
+                        selectedItem = paidBy,
+                        onSelect = { paidBy = it },
+                        fieldHeightMinDp = 48,
+                        anchorTestTag = "group_tx_paidby_dropdown",
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(if (mode == "loan") "lent to" else "split equally", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
@@ -877,7 +859,12 @@ fun GroupAddTxSheet(
                     },
                     enabled = amount > 0.0 && selectedMembers.isNotEmpty(),
                     shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryButtonBg, contentColor = colors.primaryButtonFg),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primaryButtonBg,
+                        contentColor = colors.primaryButtonFg,
+                        disabledContainerColor = colors.card3,
+                        disabledContentColor = colors.text.copy(alpha = 0.65f)
+                    ),
                     modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) {
                     Text(if (mode == "loan") "Record loan" else "Add expense", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))

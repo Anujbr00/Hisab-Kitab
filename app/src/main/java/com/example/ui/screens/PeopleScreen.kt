@@ -18,12 +18,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +67,7 @@ fun PeopleScreen(
     onOpenGroup: (String) -> Unit,
     cloudUnreadCount: Int = 0,
     onOpenCloudSocial: (() -> Unit)? = null,
+    onScanToAdd: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisabTheme.colors
@@ -70,6 +80,7 @@ fun PeopleScreen(
                 PeopleFilter.ALL -> true
                 PeopleFilter.GET -> stats.confirmed > 0 || stats.pending > 0
                 PeopleFilter.OWE -> stats.confirmed < 0 || stats.pending < 0
+                PeopleFilter.GROUPS -> false
             }
         }
 
@@ -91,7 +102,10 @@ fun PeopleScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     color = colors.text
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (onOpenCloudSocial != null) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
@@ -115,46 +129,71 @@ fun PeopleScreen(
                             }
                         }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.card2,
-                        border = BorderStroke(1.dp, colors.border),
+                    IconButton(
+                        onClick = onScanToAdd,
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(999.dp))
-                            .testTag("btn_new_group")
-                            .clickable(onClick = onNewGroup)
+                            .clip(CircleShape)
+                            .background(colors.card2)
+                            .border(1.dp, colors.border, CircleShape)
+                            .testTag("btn_scan_qr_people")
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "+ Group",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.text
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Outlined.QrCodeScanner,
+                            contentDescription = stringResource(R.string.people_scan_qr),
+                            tint = colors.text,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.primaryButtonBg,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(999.dp))
-                            .testTag("btn_new_person")
-                            .clickable(onClick = onNewPerson)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.primaryButtonBg,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(999.dp))
+                        .testTag("btn_new_person")
+                        .clickable(onClick = onNewPerson)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "+ Person",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.primaryButtonFg
-                            )
-                        }
+                        Text(
+                            text = "+ Person",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.primaryButtonFg
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.card2,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(999.dp))
+                        .testTag("btn_new_group")
+                        .clickable(onClick = onNewGroup)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "+ Group",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.text
+                        )
                     }
                 }
             }
@@ -193,7 +232,8 @@ fun PeopleScreen(
             }
         }
 
-        // People List Card
+        // People List Card (hidden when viewing Groups filter)
+        if (state.peopleFilter != PeopleFilter.GROUPS) {
         item {
             StaggeredEntrance(index = 0) {
                 HisabCard(
@@ -297,8 +337,10 @@ fun PeopleScreen(
             }
             }
         }
+        }
 
-        // Split Bill Groups Header
+        // Split Bill Groups section (shown on All and Groups filters)
+        if (state.peopleFilter == PeopleFilter.ALL || state.peopleFilter == PeopleFilter.GROUPS) {
         item {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -384,6 +426,7 @@ fun PeopleScreen(
                     }
                 }
             }
+        }
         }
     }
 }

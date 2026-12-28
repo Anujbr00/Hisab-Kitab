@@ -39,7 +39,8 @@ enum class BillsTab {
 enum class PeopleFilter(val label: String) {
     ALL("All"),
     GET("They owe me"),
-    OWE("I owe them")
+    OWE("I owe them"),
+    GROUPS("Groups")
 }
 
 enum class GroupDetailTab(val label: String) {
@@ -104,6 +105,8 @@ data class PersonEntity(
     val avatarPhotoPath: String = "",
     /** Synced profile picture / avatar preset key for verified app users */
     val profileAvatarKey: String = "",
+    /** Unique shareable app user ID (e.g., HK-7X4M9P) for verified app users */
+    val publicId: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -211,6 +214,13 @@ enum class AppLanguage(val code: String, val nativeLabel: String) {
     HINDI("hi", "हिंदी")
 }
 
+enum class AppCurrency(val code: String, val symbol: String, val label: String) {
+    INR("INR", "₹", "INR (₹)"),
+    USD("USD", "$", "USD ($)"),
+    EUR("EUR", "€", "EUR (€)"),
+    GBP("GBP", "£", "GBP (£)")
+}
+
 data class UserPrefs(
     val username: String = "You",
     val signedInEmail: String = "",
@@ -228,7 +238,9 @@ data class UserPrefs(
     val appLockBiometric: Boolean = false,
     val appLockPinHash: String = "",
     val appLockPinSalt: String = "",
-    val appLanguage: AppLanguage = AppLanguage.ENGLISH
+    val appLanguage: AppLanguage = AppLanguage.ENGLISH,
+    val autoBillReminders: Boolean = true,
+    val currency: AppCurrency = AppCurrency.INR
 )
 
 data class PersonStats(

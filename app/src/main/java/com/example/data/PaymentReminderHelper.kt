@@ -314,7 +314,7 @@ object PaymentReminderHelper {
                 canvas.drawText(entryTitle, leftX, y, notePaint)
                 canvas.drawText(formatInr(abs(entry.amount)), rightX, y, amtRightPaint)
                 y += 38f
-                canvas.drawText("Taken on ${entry.date}$statusTag", leftX, y, datePaint)
+                canvas.drawText("Taken on ${formatDisplayDate(entry.date)}$statusTag", leftX, y, datePaint)
                 y += 30f
                 if (idx < visibleEntries.lastIndex) {
                     canvas.drawLine(leftX, y, rightX, y, dividerPaint)

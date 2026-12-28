@@ -21,8 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -43,9 +41,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.computeEmiSchedule
+import com.example.data.formatDisplayDate
 import com.example.data.formatInr
 import com.example.data.todayIso
 import com.example.ui.components.HisabCard
+import com.example.ui.components.HisabDateField
+import com.example.ui.components.HisabLabeledField
 import com.example.ui.components.PopularSubscriptions
 import com.example.ui.components.SegmentedControl
 import com.example.ui.components.SubscriptionLogoBadge
@@ -65,15 +66,6 @@ fun NewSubscriptionSheet(
     val cycles = listOf("monthly", "quarterly", "yearly")
     var nextDue by remember { mutableStateOf(todayIso(30)) }
     val matchedPresetId = remember(name) { matchSubscriptionId(name) }
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = colors.card,
-        unfocusedContainerColor = colors.card,
-        focusedBorderColor = colors.borderStrong,
-        unfocusedBorderColor = colors.border,
-        focusedTextColor = colors.text,
-        unfocusedTextColor = colors.text
-    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -155,11 +147,11 @@ fun NewSubscriptionSheet(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-            OutlinedTextField(
+            HisabLabeledField(
+                label = "Name",
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Name") },
-                placeholder = { Text("Netflix") },
+                placeholder = "Netflix",
                 leadingIcon = if (name.isNotBlank()) {
                     {
                         SubscriptionLogoBadge(
@@ -169,49 +161,52 @@ fun NewSubscriptionSheet(
                         )
                     }
                 } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(13.dp),
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth()
+                inputTestTag = "sub_name_input"
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
+            Spacer(modifier = Modifier.height(12.dp))
+            HisabLabeledField(
+                label = "Amount (${com.example.ui.theme.LocalAppCurrency.current.symbol})",
                 value = amount,
                 onValueChange = { amount = it },
-                label = { Text("Amount (₹)") },
-                placeholder = { Text("199") },
-                singleLine = true,
+                placeholder = "199",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = RoundedCornerShape(13.dp),
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth()
+                inputTestTag = "sub_amount_input"
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text("Cycle", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Cycle",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textMuted
+            )
             Spacer(modifier = Modifier.height(6.dp))
             SegmentedControl(
                 options = listOf("Monthly", "Quarterly", "Yearly"),
                 selectedIndex = cycleIdx,
                 onSelect = { cycleIdx = it }
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = nextDue,
-                onValueChange = { nextDue = it },
-                label = { Text("Next due date (yyyy-MM-dd)") },
-                singleLine = true,
-                shape = RoundedCornerShape(13.dp),
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth()
+            Spacer(modifier = Modifier.height(12.dp))
+            HisabDateField(
+                label = "Next due date",
+                dateIso = nextDue,
+                onDateSelected = { nextDue = it },
+                testTag = "sub_due_date_field"
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             val parsedAmt = amount.toDoubleOrNull() ?: 0.0
             Button(
                 onClick = { onSave(name, parsedAmt, cycles[cycleIdx], nextDue); onDismiss() },
                 enabled = name.isNotBlank() && parsedAmt > 0.0,
                 shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryButtonBg, contentColor = colors.primaryButtonFg),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primaryButtonBg,
+                    contentColor = colors.primaryButtonFg,
+                    disabledContainerColor = colors.card3,
+                    disabledContentColor = colors.text.copy(alpha = 0.65f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("sub_save_btn")
             ) {
                 Text("Save subscription", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
             }
@@ -238,86 +233,71 @@ fun NewEmiLoanSheet(
     val preview = computeEmiSchedule(pVal, rVal, tVal, firstDate)
     val totalInterest = preview.rows.sumOf { it.interest }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = colors.card,
-        unfocusedContainerColor = colors.card,
-        focusedBorderColor = colors.borderStrong,
-        unfocusedBorderColor = colors.border,
-        focusedTextColor = colors.text,
-        unfocusedTextColor = colors.text
-    )
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevated
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
             Text("Add EMI loan", style = MaterialTheme.typography.titleLarge, color = colors.text)
-            Spacer(modifier = Modifier.height(12.dp))
-            OutlinedTextField(
+            Spacer(modifier = Modifier.height(14.dp))
+            HisabLabeledField(
+                label = "Loan name",
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Loan name") },
-                placeholder = { Text("Bike loan") },
-                singleLine = true,
-                shape = RoundedCornerShape(13.dp),
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth()
+                placeholder = "Bike loan",
+                inputTestTag = "emi_name_input"
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                HisabLabeledField(
+                    label = "Principal (${com.example.ui.theme.LocalAppCurrency.current.symbol})",
                     value = principal,
                     onValueChange = { principal = it },
-                    label = { Text("Principal (₹)") },
-                    singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(13.dp),
-                    colors = fieldColors,
+                    inputTestTag = "emi_principal_input",
                     modifier = Modifier.weight(1f)
                 )
-                OutlinedTextField(
+                HisabLabeledField(
+                    label = "Rate (% p.a.)",
                     value = rate,
                     onValueChange = { rate = it },
-                    label = { Text("Rate (% p.a.)") },
-                    singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(13.dp),
-                    colors = fieldColors,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = tenure,
-                    onValueChange = { tenure = it },
-                    label = { Text("Tenure (mo)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(13.dp),
-                    colors = fieldColors,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = firstDate,
-                    onValueChange = { firstDate = it },
-                    label = { Text("First EMI date") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(13.dp),
-                    colors = fieldColors,
+                    inputTestTag = "emi_rate_input",
                     modifier = Modifier.weight(1f)
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HisabLabeledField(
+                    label = "Tenure (months)",
+                    value = tenure,
+                    onValueChange = { tenure = it },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    inputTestTag = "emi_tenure_input",
+                    modifier = Modifier.weight(1f)
+                )
+                HisabDateField(
+                    label = "First EMI date",
+                    dateIso = firstDate,
+                    onDateSelected = { firstDate = it },
+                    testTag = "emi_first_date_field",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
             HisabCard(padding = 14.dp, cornerRadius = 18.dp) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text("Monthly EMI", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
                         Text(formatInr(preview.monthlyEmi), style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = colors.text)
                     }
-                    Column {
+                    Column(horizontalAlignment = Alignment.End) {
                         Text("Total interest", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
                         Text(formatInr(totalInterest), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = colors.amber)
                     }
@@ -330,18 +310,26 @@ fun NewEmiLoanSheet(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("#${r.index} · ${r.date}", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        Text("#${r.index} · ${formatDisplayDate(r.date)}", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                         Text("Bal ${formatInr(r.balance)}", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = colors.text)
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = { onSave(name, pVal, rVal, tVal, firstDate); onDismiss() },
                 enabled = name.isNotBlank() && pVal > 0.0,
                 shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryButtonBg, contentColor = colors.primaryButtonFg),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primaryButtonBg,
+                    contentColor = colors.primaryButtonFg,
+                    disabledContainerColor = colors.card3,
+                    disabledContentColor = colors.text.copy(alpha = 0.65f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("emi_save_btn")
             ) {
                 Text("Save EMI loan", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
             }

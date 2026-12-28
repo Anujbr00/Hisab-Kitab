@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -84,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.AppCurrency
 import com.example.data.AppLanguage
 import com.example.data.AppThemeMode
 import com.example.ui.components.ProfileAvatar
@@ -113,6 +115,7 @@ fun SettingsScreen(
     onToggleHideAmounts: (Boolean) -> Unit,
     onToggleReducedMotion: (Boolean) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit = {},
+    onSelectCurrency: (AppCurrency) -> Unit = {},
     onToggleAppLock: (Boolean) -> Unit = {},
     onToggleBiometric: (Boolean) -> Unit = {},
     onChangePin: () -> Unit = {},
@@ -121,6 +124,8 @@ fun SettingsScreen(
     onResetDemo: () -> Unit,
     onOpenAuth: () -> Unit,
     onSignOut: () -> Unit,
+    onOpenProfile: () -> Unit = {},
+    onToggleAutoBillReminders: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -128,6 +133,68 @@ fun SettingsScreen(
     val prefs = state.prefs
     val isSignedIn = prefs.signedInEmail.isNotBlank()
     var confirmImport by remember { mutableStateOf(false) }
+    var showCurrencyDialog by remember { mutableStateOf(false) }
+    if (showCurrencyDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showCurrencyDialog = false },
+            containerColor = colors.card,
+            title = {
+                Text(
+                    text = stringResource(R.string.settings_currency),
+                    color = colors.text
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppCurrency.entries.forEach { curr ->
+                        val selected = prefs.currency == curr
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) colors.card3 else colors.card2,
+                            border = BorderStroke(1.dp, if (selected) colors.text.copy(alpha = 0.35f) else colors.border),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .testTag("currency_option_${curr.code.lowercase()}")
+                                .clickable {
+                                    onSelectCurrency(curr)
+                                    showCurrencyDialog = false
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = curr.label,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = colors.text
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = colors.green,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showCurrencyDialog = false }) {
+                    Text(stringResource(R.string.action_close), color = colors.textMuted)
+                }
+            }
+        )
+    }
     if (confirmImport) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmImport = false },
@@ -218,8 +285,8 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .testTag("settings_edit_name_row")
-                            .pressClickable(pressedScale = 0.98f, onClick = onEditName)
+                            .testTag("settings_open_profile_row")
+                            .pressClickable(pressedScale = 0.98f, onClick = onOpenProfile)
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -295,7 +362,14 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .testTag("settings_account_email_profile")
+                                    .clickable(onClick = onOpenProfile)
+                                    .padding(vertical = 4.dp)
+                            ) {
                                 Text(
                                     text = stringResource(R.string.settings_section_account),
                                     style = MaterialTheme.typography.labelMedium,
@@ -542,11 +616,11 @@ fun SettingsScreen(
 
                 SettingsRow(
                     icon = Icons.Outlined.Language,
-                    title = "Currency",
-                    trailingValue = "INR (₹)",
-                    showChevron = false,
+                    title = stringResource(R.string.settings_currency),
+                    trailingValue = prefs.currency.label,
+                    showChevron = true,
                     testTag = "settings_currency",
-                    onClick = null
+                    onClick = { showCurrencyDialog = true }
                 )
                 HorizontalDivider(color = colors.border, thickness = 1.dp)
 
@@ -586,6 +660,46 @@ fun SettingsScreen(
                         checked = prefs.reducedMotion,
                         onCheckedChange = onToggleReducedMotion,
                         testTag = "switch_reduced_motion"
+                    )
+                }
+                HorizontalDivider(color = colors.border, thickness = 1.dp)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Repeat,
+                            contentDescription = stringResource(R.string.settings_auto_bill_reminders),
+                            tint = colors.text,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.settings_auto_bill_reminders),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = colors.text
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_auto_bill_reminders_desc),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    SettingSwitch(
+                        checked = prefs.autoBillReminders,
+                        onCheckedChange = onToggleAutoBillReminders,
+                        testTag = "switch_auto_bill_reminders"
                     )
                 }
                     }

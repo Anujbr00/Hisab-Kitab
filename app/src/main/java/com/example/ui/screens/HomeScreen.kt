@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -88,6 +89,9 @@ fun HomeScreen(
     onOpenGroups: () -> Unit,
     onOpenPerson: (String) -> Unit,
     onOpenBills: (BillsTab) -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    notificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisabTheme.colors
@@ -173,17 +177,27 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ProfileAvatar(
-                        name = state.prefs.username.ifBlank { "You" },
-                        avatarPreset = state.prefs.avatarPreset,
-                        avatarPhotoPath = state.prefs.avatarPhotoPath,
-                        size = 32.dp
-                    )
-                    Text(
-                        text = state.prefs.username.ifBlank { "You" },
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.text
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .testTag("home_profile_btn")
+                            .clickable(onClick = onOpenProfile)
+                            .padding(end = 6.dp, top = 4.dp, bottom = 4.dp, start = 2.dp)
+                    ) {
+                        ProfileAvatar(
+                            name = state.prefs.username.ifBlank { "You" },
+                            avatarPreset = state.prefs.avatarPreset,
+                            avatarPhotoPath = state.prefs.avatarPhotoPath,
+                            size = 34.dp
+                        )
+                        Text(
+                            text = state.prefs.username.ifBlank { "You" },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.text
+                        )
+                    }
                     IconButton(
                         onClick = onTogglePrivacy,
                         modifier = Modifier.testTag("btn_toggle_privacy")
@@ -197,20 +211,66 @@ fun HomeScreen(
                     }
                 }
 
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(colors.card)
-                        .border(1.dp, colors.border, CircleShape)
-                        .testTag("btn_open_settings")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = stringResource(R.string.action_settings),
-                        tint = colors.text,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box {
+                        IconButton(
+                            onClick = onOpenNotifications,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.card)
+                                .border(1.dp, colors.border, CircleShape)
+                                .testTag("btn_open_notifications")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = stringResource(R.string.action_notifications),
+                                tint = colors.text,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (notificationCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 6.dp)
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.red)
+                                    .border(1.5.dp, colors.bg, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (notificationCount > 9) "9+" else "$notificationCount",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        lineHeight = 9.sp
+                                    ),
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.card)
+                            .border(1.dp, colors.border, CircleShape)
+                            .testTag("btn_open_settings")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = stringResource(R.string.action_settings),
+                            tint = colors.text,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -504,7 +564,7 @@ fun HomeScreen(
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = if (p.verified) "Verified app user" else "Private note",
+                                        text = if (p.verified) "Verified app user" else "On this device",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.textMuted
                                     )

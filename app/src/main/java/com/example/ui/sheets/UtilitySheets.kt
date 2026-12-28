@@ -23,13 +23,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -37,10 +43,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +67,7 @@ import com.example.data.formatInr
 import com.example.data.profilePresetForName
 import com.example.data.todayIso
 import com.example.ui.components.CategoryIconBadge
+import com.example.ui.components.HisabLabeledField
 import com.example.ui.components.ProfileAvatar
 import com.example.ui.components.SegmentedControl
 import com.example.ui.components.SettingSwitch
@@ -68,14 +78,56 @@ import kotlin.math.abs
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewPersonSheet(
+    initialVerified: Boolean = false,
+    initialPublicId: String = "",
+    isSignedIn: Boolean = false,
+    onLookupUser: (suspend (String) -> Result<com.example.data.CloudUserLookup>)? = null,
     onDismiss: () -> Unit,
-    onSave: (name: String, verified: Boolean, avatarPreset: String, avatarPhotoPath: String) -> Unit
+    onSave: (name: String, verified: Boolean, avatarPreset: String, avatarPhotoPath: String, publicId: String) -> Unit
 ) {
     val colors = HisabTheme.colors
+    val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
-    var verified by remember { mutableStateOf(false) }
+    var verified by remember(initialVerified) { mutableStateOf(initialVerified) }
+    var publicId by remember(initialPublicId) { mutableStateOf(initialPublicId.trim().uppercase()) }
     var avatarPreset by remember { mutableStateOf("") }
     var avatarPhotoPath by remember { mutableStateOf("") }
+    var showScanner by remember { mutableStateOf(false) }
+
+    var lookupBusy by remember { mutableStateOf(false) }
+    var lookupSuccessName by remember { mutableStateOf<String?>(null) }
+    var lookupError by remember { mutableStateOf<String?>(null) }
+
+    fun runLookup(targetId: String) {
+        val clean = targetId.trim().uppercase()
+        if (clean.isBlank() || onLookupUser == null) return
+        lookupBusy = true
+        lookupError = null
+        lookupSuccessName = null
+        scope.launch {
+            onLookupUser(clean)
+                .onSuccess { user ->
+                    publicId = user.publicId.ifBlank { clean }.uppercase()
+                    lookupSuccessName = user.displayName.ifBlank { user.publicId }
+                    if (name.isBlank() && user.displayName.isNotBlank()) {
+                        name = user.displayName
+                    }
+                    lookupError = null
+                }
+                .onFailure { err ->
+                    lookupSuccessName = null
+                    lookupError = err.message ?: "Account not found."
+                }
+            lookupBusy = false
+        }
+    }
+
+    LaunchedEffect(initialPublicId) {
+        if (initialPublicId.isNotBlank() && isSignedIn && onLookupUser != null) {
+            runLookup(initialPublicId)
+        }
+    }
+
     val previewName = name.ifBlank { "?" }
     val previewPreset = if (verified) {
         if (name.isBlank()) "male_01" else profilePresetForName(name)
@@ -83,6 +135,22 @@ fun NewPersonSheet(
         avatarPreset
     }
     val previewPhoto = if (verified) "" else avatarPhotoPath
+    val canSave = name.isNotBlank() && (!verified || publicId.trim().length >= 4)
+
+    if (showScanner) {
+        QrScannerSheet(
+            onDismiss = { showScanner = false },
+            onScanned = { scannedId ->
+                showScanner = false
+                publicId = scannedId
+                verified = true
+                if (isSignedIn && onLookupUser != null) {
+                    runLookup(scannedId)
+                }
+            }
+        )
+        return
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -115,22 +183,12 @@ fun NewPersonSheet(
             }
             Spacer(modifier = Modifier.height(14.dp))
 
-            OutlinedTextField(
+            HisabLabeledField(
+                label = "Name",
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Name") },
-                placeholder = { Text("e.g., Rohan") },
-                singleLine = true,
-                shape = RoundedCornerShape(13.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.card,
-                    unfocusedContainerColor = colors.card,
-                    focusedBorderColor = colors.borderStrong,
-                    unfocusedBorderColor = colors.border,
-                    focusedTextColor = colors.text,
-                    unfocusedTextColor = colors.text
-                ),
-                modifier = Modifier.fillMaxWidth()
+                placeholder = "e.g., Rohan",
+                inputTestTag = "new_person_name_input"
             )
             Spacer(modifier = Modifier.height(14.dp))
             Row(
@@ -145,7 +203,7 @@ fun NewPersonSheet(
                     }
                     Text(
                         text = if (verified) {
-                            "Shows their app profile picture · entries stay pending"
+                            "Enter their HK-ID or scan their QR code to verify"
                         } else {
                             "Not on app · pick a custom avatar below"
                         },
@@ -153,7 +211,14 @@ fun NewPersonSheet(
                         color = colors.textMuted
                     )
                 }
-                SettingSwitch(checked = verified, onCheckedChange = { verified = it })
+                SettingSwitch(
+                    checked = verified,
+                    onCheckedChange = {
+                        verified = it
+                        lookupError = null
+                    },
+                    testTag = "switch_verified_app_user"
+                )
             }
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -163,17 +228,123 @@ fun NewPersonSheet(
                 label = "new_person_avatar_mode"
             ) { isAppUser ->
                 if (isAppUser) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = colors.blueSoft,
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "Because this person is a verified app user, their profile picture is displayed automatically instead of a custom avatar.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.text,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        HisabLabeledField(
+                            label = "Unique User ID (required)",
+                            value = publicId,
+                            onValueChange = {
+                                publicId = it.uppercase()
+                                lookupSuccessName = null
+                                lookupError = null
+                            },
+                            placeholder = "HK-7X4M9P",
+                            inputTestTag = "new_person_public_id_input"
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showScanner = true },
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, colors.borderStrong),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("new_person_scan_qr_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.QrCodeScanner,
+                                    contentDescription = "Scan QR code",
+                                    tint = colors.text,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text("Scan QR", color = colors.text, style = MaterialTheme.typography.labelLarge)
+                            }
+                            if (isSignedIn && onLookupUser != null) {
+                                Button(
+                                    onClick = { runLookup(publicId) },
+                                    enabled = publicId.trim().length >= 4 && !lookupBusy,
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.card2,
+                                        contentColor = colors.text,
+                                        disabledContainerColor = colors.card2.copy(alpha = 0.5f),
+                                        disabledContentColor = colors.textMuted
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("new_person_verify_id_btn")
+                                ) {
+                                    if (lookupBusy) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            color = colors.text,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    } else {
+                                        Text("Verify ID", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (lookupSuccessName != null) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.greenSoft,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = null,
+                                        tint = colors.green,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Verified account: $lookupSuccessName ($publicId)",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                        color = colors.text
+                                    )
+                                }
+                            }
+                        } else if (lookupError != null) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.redSoft,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = lookupError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.red,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                )
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.blueSoft,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "A unique ID or QR code is required to mark someone as a verified app user. Their profile picture displays automatically.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.text,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
                     }
                 } else {
                     AvatarPickerControls(
@@ -204,14 +375,23 @@ fun NewPersonSheet(
                         name,
                         verified,
                         if (verified) "" else avatarPreset,
-                        if (verified) "" else avatarPhotoPath
+                        if (verified) "" else avatarPhotoPath,
+                        if (verified) publicId.trim().uppercase() else ""
                     )
                     onDismiss()
                 },
-                enabled = name.isNotBlank(),
+                enabled = canSave,
                 shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryButtonBg, contentColor = colors.primaryButtonFg),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primaryButtonBg,
+                    contentColor = colors.primaryButtonFg,
+                    disabledContainerColor = colors.card3,
+                    disabledContentColor = colors.text.copy(alpha = 0.65f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("new_person_save_btn")
             ) {
                 Text("Save person", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
             }
@@ -244,41 +424,21 @@ fun RecordReturnSheet(
                 onSelect = { dirIdx = it }
             )
             Spacer(modifier = Modifier.height(12.dp))
-            OutlinedTextField(
+            HisabLabeledField(
+                label = "Amount (${com.example.ui.theme.LocalAppCurrency.current.symbol})",
                 value = amount,
                 onValueChange = { amount = it },
-                label = { Text("Amount (₹)") },
-                placeholder = { Text("500") },
-                singleLine = true,
+                placeholder = "500",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = RoundedCornerShape(13.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.card,
-                    unfocusedContainerColor = colors.card,
-                    focusedBorderColor = colors.borderStrong,
-                    unfocusedBorderColor = colors.border,
-                    focusedTextColor = colors.text,
-                    unfocusedTextColor = colors.text
-                ),
-                modifier = Modifier.fillMaxWidth()
+                inputTestTag = "return_amount_input"
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
+            Spacer(modifier = Modifier.height(12.dp))
+            HisabLabeledField(
+                label = "Note",
                 value = note,
                 onValueChange = { note = it },
-                label = { Text("Note") },
-                placeholder = { Text("Paid via UPI") },
-                singleLine = true,
-                shape = RoundedCornerShape(13.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.card,
-                    unfocusedContainerColor = colors.card,
-                    focusedBorderColor = colors.borderStrong,
-                    unfocusedBorderColor = colors.border,
-                    focusedTextColor = colors.text,
-                    unfocusedTextColor = colors.text
-                ),
-                modifier = Modifier.fillMaxWidth()
+                placeholder = "Paid via UPI",
+                inputTestTag = "return_note_input"
             )
             Spacer(modifier = Modifier.height(16.dp))
             val amt = amount.toDoubleOrNull() ?: 0.0
@@ -290,7 +450,12 @@ fun RecordReturnSheet(
                 },
                 enabled = amt > 0.0,
                 shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryButtonBg, contentColor = colors.primaryButtonFg),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primaryButtonBg,
+                    contentColor = colors.primaryButtonFg,
+                    disabledContainerColor = colors.card3,
+                    disabledContentColor = colors.text.copy(alpha = 0.65f)
+                ),
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
                 Text("Save return", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
@@ -323,22 +488,12 @@ fun UpiIdSheet(
             Spacer(modifier = Modifier.height(8.dp))
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
             Spacer(modifier = Modifier.height(14.dp))
-            OutlinedTextField(
+            HisabLabeledField(
+                label = "Your UPI ID",
                 value = upiInput,
                 onValueChange = { upiInput = it },
-                label = { Text("Your UPI ID") },
-                placeholder = { Text("name@bank") },
-                singleLine = true,
-                shape = RoundedCornerShape(13.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.card,
-                    unfocusedContainerColor = colors.card,
-                    focusedBorderColor = colors.borderStrong,
-                    unfocusedBorderColor = colors.border,
-                    focusedTextColor = colors.text,
-                    unfocusedTextColor = colors.text
-                ),
-                modifier = Modifier.fillMaxWidth()
+                placeholder = "name@bank",
+                inputTestTag = "upi_id_input"
             )
             if (currentUpiId.isNotBlank()) {
                 Spacer(modifier = Modifier.height(10.dp))

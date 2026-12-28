@@ -152,7 +152,8 @@ fun RollingCurrencyText(
         animationSpec = tween(if (reducedMotion) 0 else 320),
         label = "hero_color"
     )
-    val display = if (hideAmounts) "₹••••" else formatInr(kotlin.math.abs(amount), hide = false)
+    val currencySymbol = com.example.ui.theme.LocalAppCurrency.current.symbol
+    val display = if (hideAmounts) "${currencySymbol}••••" else formatInr(kotlin.math.abs(amount), hide = false)
 
     if (reducedMotion || hideAmounts) {
         Text(
@@ -583,10 +584,10 @@ fun CalculatorKeypad(
                             .weight(1f)
                             .height(48.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isOp) colors.card2 else Color.Transparent)
+                            .background(if (isOp) colors.card3 else Color.Transparent)
                             .border(
-                                width = if (isOp) 0.dp else 1.dp,
-                                color = if (isOp) Color.Transparent else colors.border,
+                                width = 1.dp,
+                                color = if (isOp) colors.borderStrong else colors.border,
                                 shape = RoundedCornerShape(14.dp)
                             )
                             .testTag("key_$key")
@@ -605,7 +606,7 @@ fun CalculatorKeypad(
                                 text = key,
                                 fontSize = if (isOp) 22.sp else 21.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isOp) colors.textMuted else colors.text
+                                color = colors.text
                             )
                         }
                     }

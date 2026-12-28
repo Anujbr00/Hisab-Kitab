@@ -47,14 +47,14 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.daysInMonth
 import com.example.data.filterExportData
+import com.example.data.formatDisplayDate
 import com.example.data.monthLabel
 import com.example.data.todayIso
+import com.example.ui.components.HisabDateField
 import com.example.ui.components.SegmentedControl
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabUiState
-import java.util.Calendar
 import java.util.Locale
-import java.util.TimeZone
 
 private enum class CsvRangeMode(val label: String) {
     ALL("All time"),
@@ -90,7 +90,7 @@ fun CsvExportFilterSheet(
                 val label = "${monthLabel(selectedMonth)} $selectedYear"
                 Triple(s, e, label)
             }
-            CsvRangeMode.CUSTOM -> Triple(customStartIso, customEndIso, "$customStartIso to $customEndIso")
+            CsvRangeMode.CUSTOM -> Triple(customStartIso, customEndIso, "${formatDisplayDate(customStartIso)} to ${formatDisplayDate(customEndIso)}")
         }
     }
 
@@ -200,7 +200,7 @@ fun CsvExportFilterSheet(
                                     color = colors.text
                                 )
                                 Text(
-                                    text = "$startIso to $endIso",
+                                    text = "${formatDisplayDate(startIso.orEmpty())} to ${formatDisplayDate(endIso.orEmpty())}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     color = colors.textMuted
                                 )
@@ -231,17 +231,17 @@ fun CsvExportFilterSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        DateFieldButton(
+                        HisabDateField(
                             label = stringResource(R.string.csv_export_from),
                             dateIso = customStartIso,
-                            onClick = { pickingStart = true },
+                            onDateSelected = { customStartIso = it },
                             testTag = "csv_from_date_btn",
                             modifier = Modifier.weight(1f)
                         )
-                        DateFieldButton(
+                        HisabDateField(
                             label = stringResource(R.string.csv_export_to),
                             dateIso = customEndIso,
-                            onClick = { pickingStart = false },
+                            onDateSelected = { customEndIso = it },
                             testTag = "csv_to_date_btn",
                             modifier = Modifier.weight(1f)
                         )
@@ -292,8 +292,8 @@ fun CsvExportFilterSheet(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryButtonBg,
                     contentColor = colors.primaryButtonFg,
-                    disabledContainerColor = colors.primaryButtonBg.copy(alpha = 0.3f),
-                    disabledContentColor = colors.primaryButtonFg.copy(alpha = 0.5f)
+                    disabledContainerColor = colors.card3,
+                    disabledContentColor = colors.text.copy(alpha = 0.65f)
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -307,105 +307,4 @@ fun CsvExportFilterSheet(
             }
         }
     }
-
-    pickingStart?.let { isStart ->
-        val initialMillis = isoToUtcMillis(if (isStart) customStartIso else customEndIso)
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { pickingStart = null },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val picked = pickerState.selectedDateMillis?.let { utcMillisToIso(it) }
-                        if (picked != null) {
-                            if (isStart) customStartIso = picked else customEndIso = picked
-                        }
-                        pickingStart = null
-                    }
-                ) {
-                    Text("OK")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pickingStart = null }) {
-                    Text("Cancel")
-                }
-            }
-        ) {
-            DatePicker(state = pickerState)
-        }
-    }
-}
-
-@Composable
-private fun DateFieldButton(
-    label: String,
-    dateIso: String,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    val colors = HisabTheme.colors
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.card,
-        border = BorderStroke(1.dp, colors.border),
-        modifier = modifier
-            .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .testTag(testTag)
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.CalendarMonth,
-                contentDescription = null,
-                tint = colors.textMuted,
-                modifier = Modifier.size(18.dp)
-            )
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textMuted
-                )
-                Text(
-                    text = dateIso,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = colors.text
-                )
-            }
-        }
-    }
-}
-
-private fun isoToUtcMillis(iso: String): Long? {
-    val parts = iso.split("-").mapNotNull { it.toIntOrNull() }
-    if (parts.size != 3) return null
-    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-        clear()
-        set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
-    }
-    return cal.timeInMillis
-}
-
-private fun utcMillisToIso(millis: Long): String {
-    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-        timeInMillis = millis
-    }
-    return "%04d-%02d-%02d".format(
-        Locale.US,
-        cal.get(Calendar.YEAR),
-        cal.get(Calendar.MONTH) + 1,
-        cal.get(Calendar.DAY_OF_MONTH)
-    )
 }

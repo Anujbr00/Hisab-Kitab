@@ -130,7 +130,7 @@ fun WeeklyTrendChart(
                     fontSize = 10.sp
                 )
                 Text(
-                    text = "₹0",
+                    text = "${com.example.ui.theme.LocalAppCurrency.current.symbol}0",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
                     fontSize = 10.sp
@@ -417,7 +417,7 @@ fun CategoryDonutChart(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (hideAmounts) "₹••••" else formatCompactInr(amt),
+                        text = if (hideAmounts) "${com.example.ui.theme.LocalAppCurrency.current.symbol}••••" else formatCompactInr(amt),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum"
@@ -442,7 +442,7 @@ fun CategoryDonutChart(
                         maxLines = 1
                     )
                     Text(
-                        text = if (hideAmounts) "₹••••" else formatCompactInr(total),
+                        text = if (hideAmounts) "${com.example.ui.theme.LocalAppCurrency.current.symbol}••••" else formatCompactInr(total),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum"

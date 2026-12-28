@@ -203,7 +203,7 @@ fun ReminderCardSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Taken on ${entry.date}",
+                                        text = "Taken on ${com.example.data.formatDisplayDate(entry.date)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF9BA1B0)
                                     )

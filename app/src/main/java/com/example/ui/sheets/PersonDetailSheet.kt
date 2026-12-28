@@ -295,7 +295,7 @@ fun PersonDetailSheet(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "${debt.date} · ${debt.method} · ${if (isPending) "Pending verification" else "Confirmed"}",
+                                    text = "${com.example.data.formatDisplayDate(debt.date)} · ${debt.method} · ${if (isPending) "Pending verification" else "Confirmed"}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.textMuted
                                 )

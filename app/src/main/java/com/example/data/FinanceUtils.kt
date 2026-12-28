@@ -88,55 +88,104 @@ fun daysUntilIso(isoDate: String): Int? {
     return kotlin.math.round(diffMs.toDouble() / 86_400_000.0).toInt()
 }
 
+fun formatDisplayDate(isoDate: String): String {
+    val parts = isoDate.trim().split("-").mapNotNull { it.toIntOrNull() }
+    if (parts.size != 3) return isoDate
+    val cal = Calendar.getInstance().apply {
+        clear()
+        set(parts[0], (parts[1] - 1).coerceIn(0, 11), parts[2].coerceIn(1, 31))
+    }
+    val mon = cal.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.getDefault()) ?: return isoDate
+    return "${parts[2]} $mon ${parts[0]}"
+}
+
+fun isoToUtcMillis(iso: String): Long? {
+    val parts = iso.trim().split("-").mapNotNull { it.toIntOrNull() }
+    if (parts.size != 3) return null
+    val cal = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(parts[0], (parts[1] - 1).coerceIn(0, 11), parts[2].coerceIn(1, 31), 0, 0, 0)
+    }
+    return cal.timeInMillis
+}
+
+fun utcMillisToIso(millis: Long): String {
+    val cal = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        timeInMillis = millis
+    }
+    return "%04d-%02d-%02d".format(
+        Locale.US,
+        cal.get(Calendar.YEAR),
+        cal.get(Calendar.MONTH) + 1,
+        cal.get(Calendar.DAY_OF_MONTH)
+    )
+}
+
 fun formatDueLabel(isoDate: String): String {
-    val days = daysUntilIso(isoDate) ?: return "Due $isoDate"
+    val days = daysUntilIso(isoDate) ?: return "Due ${formatDisplayDate(isoDate)}"
     return when {
         days < -1 -> "Overdue ${-days}d"
         days == -1 -> "Overdue 1d"
         days == 0 -> "Due today"
         days == 1 -> "Due tomorrow"
         days <= 14 -> "Due in ${days}d"
-        else -> {
-            val parts = isoDate.split("-").mapNotNull { it.toIntOrNull() }
-            if (parts.size == 3) {
-                val cal = Calendar.getInstance().apply {
-                    clear()
-                    set(parts[0], parts[1] - 1, parts[2])
-                }
-                val mon = cal.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.getDefault()) ?: ""
-                "Due ${parts[2]} $mon"
-            } else {
-                "Due $isoDate"
-            }
-        }
+        else -> "Due ${formatDisplayDate(isoDate)}"
     }
+}
+
+object CurrencyConfig {
+    @Volatile
+    var current: AppCurrency = AppCurrency.INR
+
+    val symbol: String
+        get() = current.symbol
+
+    val code: String
+        get() = current.code
 }
 
 private val indianLocale = Locale.Builder().setLanguage("en").setRegion("IN").build()
 
 fun formatInr(amount: Double, hide: Boolean = false, showSign: Boolean = false): String {
-    if (hide) return "₹••••"
+    val cur = CurrencyConfig.current
+    if (hide) return "${cur.symbol}••••"
     val absVal = abs(amount)
-    val nf = NumberFormat.getNumberInstance(indianLocale) as DecimalFormat
-    nf.applyPattern("#,##,##0.##")
+    val nf = if (cur == AppCurrency.INR) {
+        (NumberFormat.getNumberInstance(indianLocale) as DecimalFormat).apply {
+            applyPattern("#,##,##0.##")
+        }
+    } else {
+        (NumberFormat.getNumberInstance(Locale.US) as DecimalFormat).apply {
+            applyPattern("#,##0.##")
+        }
+    }
     val formatted = nf.format(absVal)
     val sign = when {
         amount < 0 -> "−"
         showSign && amount > 0 -> "+"
         else -> ""
     }
-    return "${sign}₹$formatted"
+    return "${sign}${cur.symbol}$formatted"
 }
 
 fun formatInr(amount: Long, hide: Boolean = false, showSign: Boolean = false): String =
     formatInr(amount.toDouble(), hide, showSign)
 
 fun formatCompactInr(amount: Double): String {
+    val cur = CurrencyConfig.current
     val absVal = abs(amount)
-    return when {
-        absVal >= 100000 -> "₹%.1fL".format(Locale.US, absVal / 100000.0).replace(".0L", "L")
-        absVal >= 1000 -> "₹%.1fk".format(Locale.US, absVal / 1000.0).replace(".0k", "k")
-        else -> "₹${absVal.roundToLong()}"
+    return if (cur == AppCurrency.INR) {
+        when {
+            absVal >= 100000 -> "${cur.symbol}%.1fL".format(Locale.US, absVal / 100000.0).replace(".0L", "L")
+            absVal >= 1000 -> "${cur.symbol}%.1fk".format(Locale.US, absVal / 1000.0).replace(".0k", "k")
+            else -> "${cur.symbol}${absVal.roundToLong()}"
+        }
+    } else {
+        when {
+            absVal >= 1_000_000 -> "${cur.symbol}%.1fM".format(Locale.US, absVal / 1_000_000.0).replace(".0M", "M")
+            absVal >= 1000 -> "${cur.symbol}%.1fk".format(Locale.US, absVal / 1000.0).replace(".0k", "k")
+            else -> "${cur.symbol}${absVal.roundToLong()}"
+        }
     }
 }
 

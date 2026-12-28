@@ -176,7 +176,7 @@ fun OnboardingScreen(
                     else -> PersonalizeSlide(
                         nameInput = nameInput,
                         onNameChange = { nameInput = it },
-                        avatarNamePreview = nameInput.ifBlank { state.prefs.username.ifBlank { "Anuj" } },
+                        avatarNamePreview = nameInput.ifBlank { state.prefs.username.ifBlank { "You" } },
                         avatarPreset = state.prefs.avatarPreset,
                         avatarPhotoPath = state.prefs.avatarPhotoPath,
                         themeMode = state.prefs.themeMode,

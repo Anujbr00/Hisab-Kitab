@@ -65,7 +65,7 @@ class UserPreferencesRepository(private val context: Context) {
             val langCode = prefs[Keys.APP_LANGUAGE] ?: AppLanguage.ENGLISH.code
             val appLanguage = AppLanguage.entries.firstOrNull { it.code == langCode } ?: AppLanguage.ENGLISH
             UserPrefs(
-                username = prefs[profileKey(prefs, Keys.USERNAME)] ?: "Anuj",
+                username = prefs[profileKey(prefs, Keys.USERNAME)] ?: "You",
                 signedInEmail = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[Keys.SIGNED_IN_EMAIL].orEmpty(),
                 publicId = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[profileKey(prefs, Keys.PUBLIC_ID)].orEmpty(),
                 upiId = prefs[profileKey(prefs, Keys.UPI_ID)] ?: "",
@@ -86,7 +86,7 @@ class UserPreferencesRepository(private val context: Context) {
         }
 
     suspend fun setUsername(name: String) {
-        context.hisabDataStore.edit { it[profileKey(it, Keys.USERNAME)] = name.trim().ifEmpty { "Anuj" } }
+        context.hisabDataStore.edit { it[profileKey(it, Keys.USERNAME)] = name.trim().ifEmpty { "You" } }
     }
 
     suspend fun setUpiId(upiId: String) {
@@ -203,7 +203,7 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun restorePrefsFromBackup(backupPrefs: BackupPrefs) {
         context.hisabDataStore.edit {
-            it[profileKey(it, Keys.USERNAME)] = backupPrefs.username.trim().ifEmpty { "Anuj" }
+            it[profileKey(it, Keys.USERNAME)] = backupPrefs.username.trim().ifEmpty { "You" }
             it[profileKey(it, Keys.UPI_ID)] = backupPrefs.upiId.trim()
             it[profileKey(it, Keys.AVATAR_PRESET)] = normalizeAvatarPreset(backupPrefs.avatarPreset)
             it[Keys.HIDE_AMOUNTS] = backupPrefs.hideAmounts
@@ -216,7 +216,7 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun resetPrefs() {
         context.hisabDataStore.edit {
-            it[profileKey(it, Keys.USERNAME)] = "Anuj"
+            it[profileKey(it, Keys.USERNAME)] = "You"
             it[profileKey(it, Keys.UPI_ID)] = ""
             it[profileKey(it, Keys.AVATAR_PRESET)] = "male_01"
             it[profileKey(it, Keys.AVATAR_PHOTO_PATH)] = ""

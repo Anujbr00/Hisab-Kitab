@@ -604,7 +604,7 @@ fun HisabKitabApp(vm: HisabViewModel) {
         if (showEditUserAvatar) {
             AvatarPickerSheet(
                 title = "Your avatar",
-                name = state.prefs.username.ifBlank { "Anuj" },
+                name = state.prefs.username.ifBlank { "You" },
                 ownerKey = "me",
                 isLockedAppUser = false,
                 initialPreset = state.prefs.avatarPreset,

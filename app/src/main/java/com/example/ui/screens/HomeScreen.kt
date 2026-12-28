@@ -174,13 +174,13 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ProfileAvatar(
-                        name = state.prefs.username.ifBlank { "Anuj" },
+                        name = state.prefs.username.ifBlank { "You" },
                         avatarPreset = state.prefs.avatarPreset,
                         avatarPhotoPath = state.prefs.avatarPhotoPath,
                         size = 32.dp
                     )
                     Text(
-                        text = state.prefs.username.ifBlank { "Anuj" },
+                        text = state.prefs.username.ifBlank { "You" },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.text
                     )

@@ -250,7 +250,7 @@ object BackupManager {
             val themeRaw = prefsObj?.optString("themeMode", AppThemeMode.DARK.name) ?: AppThemeMode.DARK.name
             val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeRaw } ?: AppThemeMode.DARK
             val prefs = BackupPrefs(
-                username = (prefsObj?.optString("username", "Anuj") ?: "Anuj").trim().take(60).ifEmpty { "Anuj" },
+                username = (prefsObj?.optString("username", "You") ?: "You").trim().take(60).ifEmpty { "You" },
                 upiId = (prefsObj?.optString("upiId", "") ?: "").trim().take(120),
                 avatarPreset = normalizeAvatarPreset(prefsObj?.optString("avatarPreset", "male_01") ?: "male_01"),
                 hideAmounts = prefsObj?.optBoolean("hideAmounts", false) ?: false,

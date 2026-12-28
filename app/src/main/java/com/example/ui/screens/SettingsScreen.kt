@@ -225,7 +225,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                     ProfileAvatar(
-                        name = prefs.username.ifBlank { "Anuj" },
+                        name = prefs.username.ifBlank { "You" },
                         avatarPreset = prefs.avatarPreset,
                         avatarPhotoPath = prefs.avatarPhotoPath,
                         size = 58.dp,
@@ -240,7 +240,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = prefs.username.ifBlank { "Anuj" },
+                                text = prefs.username.ifBlank { "You" },
                                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
                                 color = colors.text,
                                 maxLines = 1,

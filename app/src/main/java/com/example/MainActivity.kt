@@ -353,22 +353,34 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     var manualCheck by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var release by remember { mutableStateOf<com.example.data.ReleaseUpdates.Release?>(null) }
     androidx.compose.runtime.LaunchedEffect(manualCheck) {
+        val manual = manualCheck > 0
         try {
-            release = com.example.data.ReleaseUpdates.check(context, manualCheck > 0)
-            if (manualCheck > 0 && release == null) vm.showToast("You are up to date")
+            if (manual) vm.showToast("Checking for updates…")
+            val result = com.example.data.ReleaseUpdates.check(context, manual)
+            release = result
+            if (manual && result == null) vm.showToast("You are up to date")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: java.io.IOException) {
-            if (manualCheck > 0) vm.showToast("Could not check for updates")
+            if (manual) vm.showToast("Could not check for updates")
         } catch (e: IllegalStateException) {
-            if (manualCheck > 0) vm.showToast("Release service unavailable")
+            if (manual) vm.showToast("Release service unavailable")
         } catch (e: org.json.JSONException) {
-            if (manualCheck > 0) vm.showToast("Could not read release information")
+            if (manual) vm.showToast("Could not read release information")
+        } catch (e: Exception) {
+            if (manual) vm.showToast("Could not check for updates")
         }
     }
     val editorOpen = showAddEntry || showRecordReturn || showNewSub || showNewEmi || showGroupAddTx ||
         showNewGroup || showNewPerson || showCloudSocial || activeGroupId != null || activePersonId != null ||
         showAuthScreen || showProfile || pinSetupMode != null || chooseBackupProtection || reviewCurrency ||
         pendingImportBackup != null || lockedBackup != null || showPeopleQrScanner
-    if (!editorOpen && (state.activeTab == MainTab.HOME || (showSettings && manualCheck > 0))) release?.let { update ->
+    // Show the update popup on any tab (and over Settings after a manual check),
+    // not only on HOME — otherwise an update found at startup or from Settings
+    // while another tab is active silently never appears. Still keep it behind
+    // editors and first-launch onboarding; the found release stays in state and
+    // the popup appears once those close.
+    if (!editorOpen && state.prefs.onboardingCompleted) release?.let { update ->
         com.example.ui.components.AppConfirmDialog(
             title = "HisabKitab ${update.tag} is available",
             message = "Download the signed APK from GitHub to update this installation.",

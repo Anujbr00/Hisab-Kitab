@@ -1,9 +1,9 @@
 name: Android Release
 
 on:
-  push:
-    tags:
-      - 'v*'
+  # Manual dispatch only: tag pushes are published by build-apk.yml. Running
+  # both workflows on the same tag raced to create the release (one of them
+  # could create it without any APK assets attached).
   workflow_dispatch:
     inputs:
       tag:
@@ -63,8 +63,13 @@ jobs:
         env:
           TAG_NAME: ${{ inputs.tag || github.ref_name }}
         run: |
+          set -euo pipefail
           mkdir -p release-assets
-          cp app/build/outputs/apk/release/app-release.apk "release-assets/HisabKitab-${TAG_NAME}.apk"
+          # app/build.gradle.kts renames outputs and enables ABI splits, so
+          # there is no app-release.apk; publish the universal APK under the
+          # legacy HisabKitab-<tag>.apk name older app versions look for.
+          version="${TAG_NAME#v}"
+          cp "app/build/outputs/apk/release/HisabKitab-${version}-universal.apk" "release-assets/HisabKitab-${TAG_NAME}.apk"
 
       - name: Create GitHub Release and attach signed APK
         uses: softprops/action-gh-release@v2

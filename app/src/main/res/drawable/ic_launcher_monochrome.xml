@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome ledger book with rupee cutout and verified dot -->
+    <group android:translateX="16.2" android:translateY="16.2" android:scaleX="0.14765625" android:scaleY="0.14765625">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M166,100 H346 A34,34 0 0 1 380,134 V378 A34,34 0 0 1 346,412 H166 A34,34 0 0 1 132,378 V134 A34,34 0 0 1 166,100 Z M214.85,155.6 L335.55,155.6 L335.55,180.45 L287.62,180.45 C295.44,187.91 300.76,198.2 301.82,209.91 L335.55,209.91 L335.55,231.92 L301.12,231.92 C297.21,260.68 274.13,280.2 239.7,282.34 L305.38,340.2 L268.81,340.2 L211.3,284.11 L211.3,263.88 L234.73,263.88 C258.16,263.88 272.36,252.87 275.2,231.92 L214.85,231.92 L214.85,209.91 L274.85,209.91 C271.65,191.81 258.16,180.45 234.73,180.45 L214.85,180.45 L214.85,155.6 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M356,104 A34,34 0 1,1 424,104 A34,34 0 1,1 356,104 Z" />
+    </group>
+</vector>

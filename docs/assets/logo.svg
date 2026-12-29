@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">Hisab Kitab logo</title>
+  <desc id="desc">A white ledger book with a bold rupee mark and a blue verified check badge on a dark grid.</desc>
+  <defs>
+    <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse">
+      <path d="M42 0H0V42" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.5"/>
+    </pattern>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+    <clipPath id="book"><path d="M166,100 H346 A34,34 0 0 1 380,134 V378 A34,34 0 0 1 346,412 H166 A34,34 0 0 1 132,378 V134 A34,34 0 0 1 166,100 Z"/></clipPath>
+    <mask id="dotHole"><rect width="512" height="512" fill="#FFFFFF"/><circle cx="390" cy="104" r="46" fill="#000000"/></mask>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="#0B0C0F"/>
+    <rect width="512" height="512" fill="url(#grid)"/>
+    <path d="M166,100 H346 A34,34 0 0 1 380,134 V378 A34,34 0 0 1 346,412 H166 A34,34 0 0 1 132,378 V134 A34,34 0 0 1 166,100 Z M214.85,155.6 L335.55,155.6 L335.55,180.45 L287.62,180.45 C295.44,187.91 300.76,198.2 301.82,209.91 L335.55,209.91 L335.55,231.92 L301.12,231.92 C297.21,260.68 274.13,280.2 239.7,282.34 L305.38,340.2 L268.81,340.2 L211.3,284.11 L211.3,263.88 L234.73,263.88 C258.16,263.88 272.36,252.87 275.2,231.92 L214.85,231.92 L214.85,209.91 L274.85,209.91 C271.65,191.81 258.16,180.45 234.73,180.45 L214.85,180.45 L214.85,155.6 Z" fill="#F5F5F7" fill-rule="evenodd" mask="url(#dotHole)"/>
+    <g clip-path="url(#book)">
+      <rect x="132" y="100" width="38" height="312" fill="#DDE1E8"/>
+      <rect x="170" y="100" width="5" height="312" fill="#C9CED8"/>
+    </g>
+    <circle cx="390" cy="104" r="34" fill="#2F80ED"/>
+    <path d="M377 105 L387 115 L404 95" fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -4,11 +4,33 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Bold stylized Rupee ledger mark centered inside the 66dp safe zone -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M37,32h34v7H57.5c2.2,2.1 3.7,5 4,8.3H71v6.2h-9.7c-1.1,8.1 -7.6,13.6 -17.3,14.2L62.5,84h-10.3L36,68.2v-5.7h6.6c6.6,0 10.6,-3.1 11.4,-9H37v-6.2h16.9c-0.9,-5.1 -4.7,-8.3 -11.3,-8.3H37V32z" />
-    <path
-        android:fillColor="#FF2F80ED"
-        android:pathData="M71,32m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <!-- Ledger book with a bold rupee cutout and verified blue check badge -->
+    <group android:translateX="16.2" android:translateY="16.2" android:scaleX="0.14765625" android:scaleY="0.14765625">
+        <path
+            android:fillColor="#FFF5F5F7"
+            android:fillType="evenOdd"
+            android:pathData="M166,100 H346 A34,34 0 0 1 380,134 V378 A34,34 0 0 1 346,412 H166 A34,34 0 0 1 132,378 V134 A34,34 0 0 1 166,100 Z M214.85,155.6 L335.55,155.6 L335.55,180.45 L287.62,180.45 C295.44,187.91 300.76,198.2 301.82,209.91 L335.55,209.91 L335.55,231.92 L301.12,231.92 C297.21,260.68 274.13,280.2 239.7,282.34 L305.38,340.2 L268.81,340.2 L211.3,284.11 L211.3,263.88 L234.73,263.88 C258.16,263.88 272.36,252.87 275.2,231.92 L214.85,231.92 L214.85,209.91 L274.85,209.91 C271.65,191.81 258.16,180.45 234.73,180.45 L214.85,180.45 L214.85,155.6 Z" />
+        <group>
+            <clip-path android:pathData="M166,100 H346 A34,34 0 0 1 380,134 V378 A34,34 0 0 1 346,412 H166 A34,34 0 0 1 132,378 V134 A34,34 0 0 1 166,100 Z" />
+            <path
+                android:fillColor="#FFDDE1E8"
+                android:pathData="M132,100 H170 V412 H132 Z" />
+            <path
+                android:fillColor="#FFC9CED8"
+                android:pathData="M170,100 H175 V412 H170 Z" />
+            <path
+                android:fillColor="#FF0B0C0F"
+                android:pathData="M344,104 A46,46 0 1,1 436,104 A46,46 0 1,1 344,104 Z" />
+        </group>
+        <path
+            android:fillColor="#FF2F80ED"
+            android:pathData="M356,104 A34,34 0 1,1 424,104 A34,34 0 1,1 356,104 Z" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="6.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M377,105 L387,115 L404,95" />
+    </group>
 </vector>

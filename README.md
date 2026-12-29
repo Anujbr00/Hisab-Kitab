@@ -15,6 +15,7 @@
   <img alt="Kotlin 2.4.21" src="https://img.shields.io/badge/Kotlin-2.4.21-161B22?style=flat-square&logo=kotlin&logoColor=white">
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack-Compose-161B22?style=flat-square&logo=jetpackcompose&logoColor=white">
   <img alt="Offline-first" src="https://img.shields.io/badge/Offline--first-SQLite-161B22?style=flat-square">
+  <img alt="MIT License" src="https://img.shields.io/badge/License-MIT-161B22?style=flat-square">
 </p>
 
 <p align="center">
@@ -189,8 +190,8 @@ Contributions are welcome. Open an [issue](https://github.com/Anujbr00/Hisab-Kit
 
 ## License
 
-No `LICENSE` file has been added to this repository yet, so no open-source license is granted. Please contact the maintainer before reusing or redistributing the code.
+Hisab Kitab is released under the [MIT License](LICENSE). © 2026 Anujbr00.
 
 <p align="center">
-  <sub>Built with Kotlin and Jetpack Compose · <a href="https://github.com/Anujbr00/Hisab-Kitab/releases/latest">Releases</a> · <a href="https://github.com/Anujbr00/Hisab-Kitab/issues">Issues</a> · <a href="https://github.com/Anujbr00/HisabKitab-backend">Backend</a></sub>
+  <sub>Built with Kotlin and Jetpack Compose · <a href="LICENSE">MIT License</a> · <a href="https://github.com/Anujbr00/Hisab-Kitab/releases/latest">Releases</a> · <a href="https://github.com/Anujbr00/Hisab-Kitab/issues">Issues</a> · <a href="https://github.com/Anujbr00/HisabKitab-backend">Backend</a></sub>
 </p>

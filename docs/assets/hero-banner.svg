@@ -2,7 +2,7 @@
   <title id="title">Hisab Kitab</title>
   <desc id="desc">Hisab Kitab — Every rupee lent, owed, and spent. An offline-first ledger for Android.</desc>
   <defs>
-    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+    <pattern id="bgGrid" width="40" height="40" patternUnits="userSpaceOnUse">
       <path d="M40 0H0V40" fill="none" stroke="#FFFFFF" stroke-opacity="0.035" stroke-width="1"/>
     </pattern>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
@@ -16,17 +16,32 @@
 
   <g clip-path="url(#frame)">
     <rect width="1200" height="360" fill="url(#bg)"/>
-    <rect width="1200" height="360" fill="url(#grid)"/>
+    <rect width="1200" height="360" fill="url(#bgGrid)"/>
   </g>
   <rect x="0.75" y="0.75" width="1198.5" height="358.5" rx="27.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1.5"/>
 
-  <g>
-    <rect x="340" y="88" width="92" height="92" rx="24" fill="#15171B" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
-    <g transform="translate(324.4 53.7) scale(2.2)">
-      <path d="M18 22h16v3.2H27.6c1 1 1.7 2.3 1.8 3.9H34v2.9h-4.6c-.5 3.8-3.5 6.4-8.1 6.7l8.7 7.6h-4.8l-7.6-7.3v-2.7h3.1c3.1 0 5-1.4 5.4-4.3H18v-2.9h7.9c-.4-2.4-2.2-3.9-5.3-3.9H18V22z" fill="#F5F5F7"/>
-      <circle cx="34" cy="22" r="2.6" fill="#2F80ED"/>
+  <!-- App mark: ledger book with rupee and verified blue check -->
+  <svg x="340" y="88" width="92" height="92" viewBox="0 0 512 512">
+    <defs>
+      <pattern id="logoGrid" width="42" height="42" patternUnits="userSpaceOnUse">
+        <path d="M42 0H0V42" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.5"/>
+      </pattern>
+      <clipPath id="logoClip"><rect width="512" height="512" rx="112"/></clipPath>
+      <clipPath id="logoBook"><path d="M166,100 H346 A34,34 0 0 1 380,134 V378 A34,34 0 0 1 346,412 H166 A34,34 0 0 1 132,378 V134 A34,34 0 0 1 166,100 Z"/></clipPath>
+      <mask id="logoHole"><rect width="512" height="512" fill="#FFFFFF"/><circle cx="390" cy="104" r="46" fill="#000000"/></mask>
+    </defs>
+    <g clip-path="url(#logoClip)">
+      <rect width="512" height="512" fill="#0B0C0F"/>
+      <rect width="512" height="512" fill="url(#logoGrid)"/>
+      <path d="M166,100 H346 A34,34 0 0 1 380,134 V378 A34,34 0 0 1 346,412 H166 A34,34 0 0 1 132,378 V134 A34,34 0 0 1 166,100 Z M214.85,155.6 L335.55,155.6 L335.55,180.45 L287.62,180.45 C295.44,187.91 300.76,198.2 301.82,209.91 L335.55,209.91 L335.55,231.92 L301.12,231.92 C297.21,260.68 274.13,280.2 239.7,282.34 L305.38,340.2 L268.81,340.2 L211.3,284.11 L211.3,263.88 L234.73,263.88 C258.16,263.88 272.36,252.87 275.2,231.92 L214.85,231.92 L214.85,209.91 L274.85,209.91 C271.65,191.81 258.16,180.45 234.73,180.45 L214.85,180.45 L214.85,155.6 Z" fill="#F5F5F7" fill-rule="evenodd" mask="url(#logoHole)"/>
+      <g clip-path="url(#logoBook)">
+        <rect x="132" y="100" width="38" height="312" fill="#DDE1E8"/>
+        <rect x="170" y="100" width="5" height="312" fill="#C9CED8"/>
+      </g>
+      <circle cx="390" cy="104" r="34" fill="#2F80ED"/>
+      <path d="M377 105 L387 115 L404 95" fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
-  </g>
+  </svg>
 
   <text x="458" y="161" fill="#F5F5F7" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="76" font-weight="700" letter-spacing="-2.2">Hisab Kitab</text>
 

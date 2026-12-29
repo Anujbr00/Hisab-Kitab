@@ -31,9 +31,9 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.example.ui.components.SegmentedControl
 import com.example.ui.components.ConnectionMotion
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button

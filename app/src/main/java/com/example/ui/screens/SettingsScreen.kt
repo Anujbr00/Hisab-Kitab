@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
@@ -42,6 +44,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
@@ -70,6 +74,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -237,7 +242,7 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                    .padding(horizontal = dimensionResource(R.dimen.screen_gutter), vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -281,7 +286,7 @@ fun SettingsScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .clipToBounds(),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 36.dp + navBarBottom)
+            contentPadding = PaddingValues(start = dimensionResource(R.dimen.screen_gutter), end = dimensionResource(R.dimen.screen_gutter), top = 12.dp, bottom = 36.dp + navBarBottom)
         ) {
 
             // Profile Header (Avatar + Editable Name + Local storage note)
@@ -305,7 +310,7 @@ fun SettingsScreen(
                         showEditBadge = true,
                         modifier = Modifier
                             .testTag("settings_edit_avatar_btn")
-                            .pressClickable(pressedScale = 0.92f, onClick = onEditAvatar)
+                            .pressClickable(pressedScale = 0.92f, onClick = onOpenProfile)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
@@ -573,30 +578,38 @@ fun SettingsScreen(
                 HorizontalDivider(color = colors.border, thickness = 1.dp)
 
                 // Theme Segmented Control (Auto / Light / Dark)
-                Row(
+                androidx.compose.foundation.layout.FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DarkMode,
-                            contentDescription = stringResource(R.string.settings_theme),
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
+                        val rotation by animateFloatAsState(
+                            if (colors.isDark) 180f else 0f,
+                            animationSpec = tween(if (prefs.reducedMotion) 0 else 250),
+                            label = "theme_swap"
                         )
+                        IconButton(onClick = {
+                            onSelectTheme(if (colors.isDark) AppThemeMode.LIGHT else AppThemeMode.DARK)
+                        }) {
+                            Icon(
+                                if (colors.isDark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                                contentDescription = stringResource(if (colors.isDark) R.string.switch_light else R.string.switch_dark),
+                                tint = colors.text,
+                                modifier = Modifier.size(22.dp).rotate(rotation - if (colors.isDark) 180f else 0f)
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.settings_theme),
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                             color = colors.text
                         )
                     }
-                    Spacer(modifier = Modifier.weight(1f))
                     SegmentedControl(
                         options = AppThemeMode.entries.map { it.label },
                         selectedIndex = prefs.themeMode.ordinal,

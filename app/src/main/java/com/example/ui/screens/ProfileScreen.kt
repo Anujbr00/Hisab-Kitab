@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -57,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +97,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun ProfileScreen(
+    ledger: com.example.viewmodel.HisabUiState,
     prefs: UserPrefs,
     onBack: () -> Unit,
     onEditName: () -> Unit,
@@ -106,6 +109,7 @@ fun ProfileScreen(
 ) {
     BackHandler { onBack() }
     val colors = HisabTheme.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
     val clipboard = LocalClipboardManager.current
     val reducedMotion = LocalReducedMotion.current
     val isSignedIn = prefs.signedInEmail.isNotBlank()
@@ -148,7 +152,7 @@ fun ProfileScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                    .padding(horizontal = dimensionResource(R.dimen.screen_gutter), vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -184,7 +188,7 @@ fun ProfileScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                    .padding(horizontal = dimensionResource(R.dimen.screen_gutter), vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Column(
@@ -287,6 +291,21 @@ fun ProfileScreen(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
+                    HisabCard(padding = 18.dp, cornerRadius = 22.dp) {
+                        Text("My ledger · ${prefs.currency.code}", style = MaterialTheme.typography.titleMedium)
+                        Text("Expenses · " + com.example.data.formatInr(ledger.expenses.sumOf { it.amount }, prefs.hideAmounts))
+                        val owed = remember(ledger.people, ledger.debts) {
+                            ledger.people.map { it.name to com.example.data.computePersonStats(it.id, ledger.debts).confirmed }
+                                .filter { it.second > 0 }.sortedByDescending { it.second }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text("Who owes me", style = MaterialTheme.typography.titleMedium)
+                        if (owed.isEmpty()) Text("No outstanding confirmed balances")
+                        owed.forEach { (name, amount) ->
+                            Text("$name · " + com.example.data.formatInr(amount, prefs.hideAmounts))
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
                     // Unique ID + QR Card
                     HisabCard(padding = 18.dp, cornerRadius = 22.dp) {
                         Row(
@@ -399,6 +418,21 @@ fun ProfileScreen(
                                         }
                                     }
                                 }
+                                OutlinedButton(enabled = qrBitmap != null, onClick = {
+                                    runCatching {
+                                        val directory = java.io.File(context.cacheDir, "shared_cards").apply { mkdirs() }
+                                        val file = java.io.File.createTempFile("profile-", ".png", directory)
+                                        file.outputStream().use { check(qrBitmap!!.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                                        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                        val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "image/png"
+                                            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                            clipData = android.content.ClipData.newRawUri("Profile QR", uri)
+                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(android.content.Intent.createChooser(share, "Share profile QR"))
+                                    }.onFailure { onCopied("Could not share profile QR") }
+                                }) { Text("Share QR") }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
                                     text = stringResource(R.string.profile_qr_hint, prefs.publicId),
@@ -607,7 +641,7 @@ private fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? {
     if (content.isBlank()) return null
     return runCatching {
         val hints = mapOf(
-            EncodeHintType.MARGIN to 1,
+            EncodeHintType.MARGIN to 4,
             EncodeHintType.CHARACTER_SET to "UTF-8"
         )
         val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)

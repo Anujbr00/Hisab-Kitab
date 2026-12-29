@@ -75,6 +75,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -638,7 +643,7 @@ fun UndoToastBanner(
                 shadowElevation = 10.dp,
                 modifier = Modifier
                     .padding(horizontal = 20.dp, vertical = 12.dp)
-                    .pressClickable(pressedScale = 0.96f, onClick = onDismiss)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
@@ -648,9 +653,10 @@ fun UndoToastBanner(
                     if (t.undoAction != null) ReceiptMotion(t, Modifier.size(32.dp))
                     Text(
                         text = t.text,
+                        modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.labelLarge,
                         color = HisabTheme.colors.primaryButtonFg,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (t.undoAction != null) {
@@ -665,6 +671,9 @@ fun UndoToastBanner(
                                 .testTag("toast_undo_button")
                                 .clickable(onClick = onUndo)
                         )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, stringResource(R.string.dismiss_toast), tint = HisabTheme.colors.primaryButtonFg)
                     }
                 }
             }

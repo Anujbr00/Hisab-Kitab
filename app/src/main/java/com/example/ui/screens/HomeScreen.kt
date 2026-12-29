@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -170,7 +171,7 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 112.dp)
+        contentPadding = PaddingValues(start = dimensionResource(R.dimen.screen_gutter), end = dimensionResource(R.dimen.screen_gutter), top = 8.dp, bottom = 112.dp)
     ) {
         if (unresolvedCount > 0) item {
             androidx.compose.material3.TextButton(onClick = onReviewCurrency) { Text("$unresolvedCount entries need a currency") }
@@ -186,6 +187,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -194,6 +196,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
+                            .weight(1f, fill = false)
                             .testTag("home_profile_btn")
                             .clickable(onClick = onOpenProfile)
                             .padding(end = 6.dp, top = 4.dp, bottom = 4.dp, start = 2.dp)
@@ -206,6 +209,8 @@ fun HomeScreen(
                         )
                         Text(
                             text = state.prefs.username.ifBlank { "You" },
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.text
                         )

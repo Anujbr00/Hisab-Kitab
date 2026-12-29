@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.res.stringResource
 import com.example.R
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +44,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.links
+import com.example.ui.components.ProfileAvatar
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import com.example.data.PeopleFilter
 import com.example.data.computeGroupNet
 import com.example.data.computePersonStats
@@ -88,7 +93,7 @@ fun PeopleScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = dimensionResource(R.dimen.screen_gutter), end = dimensionResource(R.dimen.screen_gutter), top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -365,6 +370,9 @@ fun PeopleScreen(
         } else {
             items(state.groups, key = { it.id }) { group ->
                 val net = computeGroupNet(group, state.groupItems)
+                val inactive = group.inactiveMembersCsv.split("||").toSet()
+                val members = group.members.filterNot { it in inactive }
+                val links = group.links()
                 val label = when {
                     net.total > 0.01 -> "You get back"
                     net.total < -0.01 -> "You owe"
@@ -401,10 +409,29 @@ fun PeopleScreen(
                                         color = colors.text
                                     )
                                     Text(
-                                        text = "${group.type} · ${group.members.size} members",
+                                        text = "${group.type} · ${members.size} members",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.textMuted
                                     )
+                                    Row(
+                                        modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics {
+                                            contentDescription = members.joinToString(", ")
+                                        },
+                                        horizontalArrangement = Arrangement.spacedBy((-7).dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        members.take(3).forEach { member ->
+                                            val person = state.people.firstOrNull { it.id == links[member] }
+                                            if (person != null) PersonAvatar(person, size = 28.dp)
+                                            else ProfileAvatar(name = member, size = 28.dp)
+                                        }
+                                        if (members.size > 3) {
+                                            Box(Modifier.size(28.dp).background(colors.card3, CircleShape),
+                                                contentAlignment = Alignment.Center) {
+                                                Text("+${members.size - 3}", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End) {

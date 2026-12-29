@@ -51,6 +51,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.AppThemeMode
 import com.example.ui.components.HisabCard
+import com.example.ui.components.OnboardingAction
 import com.example.ui.components.LocalReducedMotion
 import com.example.ui.components.ProfileAvatar
 import com.example.ui.components.SegmentedControl
@@ -132,7 +134,7 @@ fun OnboardingScreen(
                 .fillMaxSize()
                 .widthIn(max = 520.dp)
                 .align(Alignment.Center)
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = dimensionResource(R.dimen.screen_gutter)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Top bar with Skip action
@@ -197,31 +199,32 @@ fun OnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    repeat(ONBOARDING_PAGE_COUNT) { idx ->
-                        val active = idx == pagerState.currentPage
-                        val dotWidth by animateDpAsState(
-                            targetValue = if (active) 24.dp else 8.dp,
-                            animationSpec = tween(if (reducedMotion) 0 else 220),
-                            label = "onboarding_dot_w_$idx"
-                        )
-                        val dotColor by animateColorAsState(
-                            targetValue = if (active) colors.text else colors.borderStrong,
-                            animationSpec = tween(if (reducedMotion) 0 else 220),
-                            label = "onboarding_dot_c_$idx"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(8.dp)
-                                .width(dotWidth)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(dotColor)
-                        )
+                    listOf(R.string.step_welcome, R.string.step_features, R.string.profile_title).forEachIndexed { idx, label ->
+                        val reached = idx <= pagerState.currentPage
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.size(24.dp).background(
+                                    if (reached) colors.primaryButtonBg else colors.card2, CircleShape
+                                ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("${idx + 1}", color = if (reached) colors.primaryButtonFg else colors.textMuted,
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                            Text(stringResource(label), color = if (reached) colors.text else colors.textMuted,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (idx < ONBOARDING_PAGE_COUNT - 1) {
+                            Spacer(Modifier.width(22.dp).height(2.dp).background(
+                                if (idx < pagerState.currentPage) colors.text else colors.borderStrong
+                            ))
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(22.dp))
 
-                Button(
+                OnboardingAction(
                     onClick = {
                         if (isLastPage) {
                             onFinish(nameInput)
@@ -236,11 +239,6 @@ fun OnboardingScreen(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primaryButtonBg,
-                        contentColor = colors.primaryButtonFg
-                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 54.dp)

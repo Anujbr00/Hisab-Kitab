@@ -1,0 +1,35 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="0:7" styleId="0:5" width="160" height="160" name="Artboard" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:5"/>
+
+        <Fill name="Background">
+            <SolidColor colorValue="00282828" name="Color"/>
+        </Fill>
+
+        <Node name="Incoming contact" id="0:21">
+            <Shape x="105" y="74" name="Contact head"><Ellipse width="30" height="30"/><Fill><SolidColor colorValue="FF227459"/></Fill></Shape>
+            <Shape x="105" y="106" name="Contact shoulders"><Rectangle width="47" height="25" cornerRadiusTL="12"/><Fill><SolidColor colorValue="FF227459"/></Fill></Shape>
+        </Node>
+        <Shape x="55" y="67" name="Your head"><Ellipse width="35" height="35"/><Fill><SolidColor colorValue="FF153F35"/></Fill></Shape>
+        <Shape x="55" y="103" name="Your shoulders"><Rectangle width="55" height="30" cornerRadiusTL="14"/><Fill><SolidColor colorValue="FF153F35"/></Fill></Shape>
+        <Shape x="80" y="80" name="Badge"><Ellipse width="150" height="150"/><Fill><SolidColor colorValue="FFE1F2E9"/></Fill></Shape>
+        <StateMachine name="State Machine 1" id="0:7">
+            <StateMachineLayer name="Layer 1" id="0:8">
+                <AnyState x="200" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState>
+                    <StateTransition stateToId="0:12"/>
+                </EntryState>
+                <AnimationState x="200" animationId="0:6" id="0:12"/>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <LinearAnimation duration="38" name="Find contact" id="0:6">
+          <KeyedObject objectId="0:21"><KeyedProperty property="x">
+            <KeyFrameDouble frame="0" value="36" interpolationType="cubic"><CubicEaseInterpolator x1="0.25" y1="0" x2="0.2" y2="1"/></KeyFrameDouble>
+            <KeyFrameDouble frame="28" value="-3" interpolationType="linear"/>
+            <KeyFrameDouble frame="38" value="0" interpolationType="linear"/>
+          </KeyedProperty></KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+</Rive>

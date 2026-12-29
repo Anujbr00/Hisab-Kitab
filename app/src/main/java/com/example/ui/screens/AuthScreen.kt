@@ -52,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -112,7 +113,8 @@ fun AuthScreen(
     var checkingServer by remember { mutableStateOf(false) }
     var serverStatus by remember { mutableStateOf("") }
 
-    val submitAction = {
+    val submitAction = submit@{
+        if (isLoading) return@submit
         focusManager.clearFocus()
         if (isSignUp) {
             onCreateAccount(fullName, email, password, confirmPassword)
@@ -151,7 +153,7 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+                .padding(horizontal = dimensionResource(R.dimen.screen_gutter), vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -344,7 +346,7 @@ fun AuthScreen(
                                 inputTestTag = "auth_confirm_password_input"
                             )
                             Text(
-                                text = stringResource(R.string.auth_hint_password_length),
+                                text = if (password.length >= 8) stringResource(R.string.password_length_met) else stringResource(R.string.auth_hint_password_length),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textMuted,
                                 modifier = Modifier.padding(start = 4.dp)

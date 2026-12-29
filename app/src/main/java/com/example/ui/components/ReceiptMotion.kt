@@ -18,7 +18,17 @@ import kotlin.math.roundToInt
 /** Frames rendered from assets/motion/receipt/scene.rml using the Rive CLI. */
 @Composable
 fun ReceiptMotion(event: Any, modifier: Modifier = Modifier) {
-    val atlas = ImageBitmap.imageResource(R.drawable.receipt_motion)
+    MotionAtlas(R.drawable.receipt_motion, event, modifier)
+}
+
+@Composable
+fun ConnectionMotion(event: Any, modifier: Modifier = Modifier) {
+    MotionAtlas(R.drawable.connection_motion, event, modifier)
+}
+
+@Composable
+private fun MotionAtlas(@androidx.annotation.DrawableRes resource: Int, event: Any, modifier: Modifier) {
+    val atlas = ImageBitmap.imageResource(resource)
     val reduce = LocalReducedMotion.current
     val progress = remember(event, reduce) { Animatable(if (reduce) 19f else 0f) }
     LaunchedEffect(progress) {

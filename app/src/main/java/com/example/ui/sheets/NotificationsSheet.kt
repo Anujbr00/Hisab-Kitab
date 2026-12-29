@@ -70,6 +70,8 @@ data class AppNotificationEntry(
 )
 
 sealed interface NotificationAction {
+    data object OpenSpending : NotificationAction
+    data class OpenGroup(val id: String) : NotificationAction
     data object OpenCloud : NotificationAction
     data class OpenBills(val tab: BillsTab) : NotificationAction
     data class OpenPerson(val personId: String) : NotificationAction
@@ -199,8 +201,6 @@ fun NotificationsSheet(
         // Pending unconfirmed person debts
         val personMap = state.people.associateBy { it.id }
         state.debts
-            .filter { it.verifiedStatus == "pending" }
-            .take(15)
             .forEach { debt ->
                 val person = personMap[debt.personId]
                 val pName = person?.name ?: "Someone"
@@ -208,16 +208,26 @@ fun NotificationsSheet(
                     AppNotificationEntry(
                         id = "debt_${debt.id}",
                         title = "$pName · ${formatInr(debt.amount, hide)}",
-                        subtitle = if (debt.note.isNotBlank()) "${debt.note} · Awaiting confirmation" else "Awaiting confirmation",
-                        badge = "Pending",
+                        subtitle = listOf(debt.date, debt.note).filter { it.isNotBlank() }.joinToString(" · "),
+                        badge = if (debt.verifiedStatus == "pending") "Pending" else "Ledger",
                         badgeColor = colors.amber,
                         badgeBg = colors.amber.copy(alpha = 0.14f),
                         icon = Icons.Outlined.NotificationsNone,
-                        isUnread = true,
+                        isUnread = debt.verifiedStatus == "pending",
                         action = NotificationAction.OpenPerson(debt.personId)
                     )
                 )
             }
+        state.expenses.forEach { expense ->
+            add(AppNotificationEntry("expense_${expense.id}", expense.note.ifBlank { "Expense" },
+                "${expense.date} · ${formatInr(expense.amount, hide)}", "Expense", colors.text,
+                colors.card2, Icons.Outlined.Schedule, false, NotificationAction.OpenSpending))
+        }
+        state.groupItems.forEach { entry ->
+            add(AppNotificationEntry("group_${entry.id}", entry.title,
+                "${entry.dateLabel} · ${formatInr(entry.amount, hide)}", "Group", colors.text,
+                colors.card2, Icons.Outlined.Schedule, false, NotificationAction.OpenGroup(entry.groupId)))
+        }
     }
 
     ModalBottomSheet(

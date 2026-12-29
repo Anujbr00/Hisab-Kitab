@@ -147,4 +147,16 @@
     <string name="qr_permission_body">Allow camera access to scan a QR code, or enter the unique ID manually below.</string>
     <string name="qr_allow_camera">Allow camera</string>
     <string name="qr_toggle_flash">Toggle flash</string>
+    <string name="step_welcome">Welcome</string>
+    <string name="step_features">Features</string>
+    <string name="switch_light">Switch to light theme</string>
+    <string name="switch_dark">Switch to dark theme</string>
+    <string name="password_length_met">Minimum length met</string>
+    <string name="quick_yesterday">Yesterday</string>
+    <string name="quick_today">Today</string>
+    <string name="dismiss_toast">Dismiss</string>
+    <string name="lookup_loading">Loading inbox</string>
+    <string name="add_shared_debt">Add shared debt</string>
+    <string name="record_settlement">Record settlement</string>
+    <string name="contact_actions">Actions for %1$s</string>
 </resources>

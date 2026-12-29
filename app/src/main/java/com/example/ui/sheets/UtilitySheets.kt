@@ -101,7 +101,7 @@ fun NewPersonSheet(
     var lookupError by remember { mutableStateOf<String?>(null) }
 
     fun runLookup(targetId: String) {
-        val clean = targetId.trim().uppercase()
+        val clean = targetId.trim()
         if (clean.isBlank() || onLookupUser == null) return
         lookupBusy = true
         lookupError = null
@@ -205,7 +205,7 @@ fun NewPersonSheet(
                     }
                     Text(
                         text = if (verified) {
-                            "Enter their HK-ID or scan their QR code to verify"
+                            "Enter their HK-ID or email, or scan their QR code"
                         } else {
                             "Not on app · pick a custom avatar below"
                         },
@@ -235,10 +235,11 @@ fun NewPersonSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         HisabLabeledField(
-                            label = "Unique User ID (required)",
+                            label = "HK-ID or email",
                             value = publicId,
+                            enabled = !lookupBusy,
                             onValueChange = {
-                                publicId = it.uppercase()
+                                publicId = it
                                 lookupSuccessName = null
                                 lookupError = null
                             },
@@ -417,7 +418,7 @@ fun RecordReturnSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevated
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Record return", style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(14.dp))
             SegmentedControl(
@@ -485,7 +486,7 @@ fun UpiIdSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevated
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text(if (currentUpiId.isBlank()) "Add your UPI ID" else "Your UPI ID", style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(8.dp))
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
@@ -560,7 +561,7 @@ fun GroupItemDetailSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevated
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text(item.category.ifBlank { "Expense" }, style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(6.dp))
             Text("${item.paidBy} paid ${money(item.amount)}, ${item.dateLabel}", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
@@ -599,7 +600,7 @@ fun CategoriesOverviewSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevated
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Categories", style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(10.dp))
             DefaultCategories.forEachIndexed { idx, cat ->

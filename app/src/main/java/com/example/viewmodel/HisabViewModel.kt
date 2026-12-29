@@ -237,6 +237,8 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         val sharedSettlements: List<com.example.data.CloudSettlement> = emptyList(),
         val inboxItems: List<com.example.data.CloudInboxItem> = emptyList(),
         val lookupResult: com.example.data.CloudUserLookup? = null,
+        val lookupQuery: String = "",
+        val lookingUp: Boolean = false,
         val lookupError: String? = null,
         val busy: Boolean = false
     )
@@ -245,7 +247,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     val cloudSocial: StateFlow<CloudSocialState> = _cloudSocial.asStateFlow()
 
     fun clearCloudLookup() {
-        _cloudSocial.update { it.copy(lookupResult = null, lookupError = null) }
+        _cloudSocial.update { it.copy(lookupQuery = "", lookingUp = false, lookupResult = null, lookupError = null) }
     }
 
     fun refreshCloudSocial() {
@@ -283,18 +285,16 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             _cloudSocial.update { it.copy(lookupResult = null, lookupError = "Enter an HK-ID or email.") }
             return
         }
+        _cloudSocial.update { it.copy(lookingUp = true, lookupQuery = clean, lookupResult = null, lookupError = null) }
         viewModelScope.launch {
-            val token = repo.prefs.sessionToken() ?: return@launch
-            _cloudSocial.update { it.copy(busy = true, lookupError = null) }
-            try {
-                val user = com.example.data.CloudSocialApi.lookupUser(token, clean)
-                _cloudSocial.update { it.copy(lookupResult = user, lookupError = null, busy = false) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                _cloudSocial.update {
-                    it.copy(lookupResult = null, lookupError = t.message ?: "Account not found.", busy = false)
-                }
+            val result = lookupCloudUserDirect(clean)
+            _cloudSocial.update { state ->
+                if (state.lookupQuery != clean) state
+                else state.copy(
+                    lookingUp = false,
+                    lookupResult = result.getOrNull(),
+                    lookupError = result.exceptionOrNull()?.let { it.message ?: "Account not found." }
+                )
             }
         }
     }

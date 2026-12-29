@@ -392,7 +392,7 @@ private fun PinPadContent(
 
         Spacer(modifier = Modifier.height(28.dp))
 
-        // 4-dot PIN indicator
+        // Mask each entered digit in its own code cell.
         Row(
             modifier = Modifier.offset { IntOffset(shakePx.roundToInt(), 0) },
             horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -411,11 +411,13 @@ private fun PinPadContent(
                 )
                 Box(
                     modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(if (filled || errorMessage != null) dotColor else Color.Transparent)
-                        .border(2.dp, dotColor, CircleShape)
-                )
+                        .size(width = 40.dp, height = 48.dp)
+                        .background(colors.card2, RoundedCornerShape(10.dp))
+                        .border(1.dp, dotColor, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (filled) Spacer(Modifier.size(10.dp).background(colors.text, CircleShape))
+                }
             }
         }
 

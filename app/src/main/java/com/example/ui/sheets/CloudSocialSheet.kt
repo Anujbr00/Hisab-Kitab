@@ -27,7 +27,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.example.ui.components.ConnectionMotion
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,7 +64,15 @@ import com.example.data.formatDisplayDate
 import com.example.data.formatInr
 import com.example.ui.components.HisabCard
 import com.example.ui.components.HisabLabeledField
-import com.example.ui.components.SegmentedControl
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
+import com.example.ui.components.LocalReducedMotion
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabViewModel
 
@@ -143,17 +158,31 @@ fun CloudSocialSheet(
                 }
             }
 
-            Box(modifier = Modifier.padding(horizontal = 24.dp)) {
-                SegmentedControl(
-                    options = listOf(
-                        "Inbox (${socialState.inboxItems.count { it.state == "new" }})",
-                        "Connections",
-                        "Shared"
-                    ),
-                    selectedIndex = tabIndex,
-                    onSelect = { tabIndex = it },
-                    testTagPrefix = "cloud_social_tab"
-                )
+            val tabLabels = listOf("Inbox (${socialState.inboxItems.count { it.state == "new" }})", "Connections", "Shared")
+            val tabIcons = listOf(Icons.Outlined.Inbox, Icons.Outlined.Group, Icons.Outlined.ReceiptLong)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp).selectableGroup()
+                    .background(colors.card2, CircleShape).padding(4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabLabels.forEachIndexed { index, label ->
+                    val selected = index == tabIndex
+                    val tint = if (selected) colors.primaryButtonFg else colors.textMuted
+                    Row(
+                        Modifier.clip(CircleShape)
+                            .background(if (selected) colors.primaryButtonBg else colors.card2)
+                            .testTag("cloud_social_tab_$index")
+                            .selectable(selected, role = Role.Tab) { tabIndex = index }
+                            .then(if (LocalReducedMotion.current) Modifier else Modifier.animateContentSize())
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(tabIcons[index], if (selected) null else label, tint = tint, modifier = Modifier.size(22.dp))
+                        if (selected) Text(label, color = tint, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -166,7 +195,9 @@ fun CloudSocialSheet(
             ) {
                 when (tabIndex) {
                     0 -> {
-                        if (socialState.inboxItems.isEmpty()) {
+                        if (socialState.inboxItems.isEmpty() && socialState.busy) {
+                            item { SocialSkeleton() }
+                        } else if (socialState.inboxItems.isEmpty()) {
                             item {
                                 Text(
                                     text = "No paper-plane inbox items yet.",
@@ -282,15 +313,17 @@ fun CloudSocialSheet(
                                             contentColor = colors.primaryButtonFg
                                         )
                                     ) { Text("Lookup") }
-                                    if (socialState.lookupResult != null) {
+                                    if (socialState.lookupResult != null && socialState.lookupQuery == searchQuery.trim()) {
                                         Button(
-                                            onClick = { onSendRequest(searchQuery) },
+                                            onClick = { onSendRequest(socialState.lookupQuery) },
+                                            enabled = !socialState.busy && socialState.lookupResult.userId != account,
                                             colors = ButtonDefaults.buttonColors(containerColor = colors.blue)
                                         ) { Text("Send Request") }
                                     }
                                 }
-                                socialState.lookupResult?.let { user ->
+                                socialState.lookupResult?.takeIf { socialState.lookupQuery == searchQuery.trim() }?.let { user ->
                                     Spacer(modifier = Modifier.height(8.dp))
+                                    ConnectionMotion(user.userId, Modifier.size(46.dp))
                                     Text(
                                         text = "${user.displayName} (${user.publicId})",
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -324,15 +357,20 @@ fun CloudSocialSheet(
                                         )
                                     }
                                     if (conn.status == "accepted") {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            OutlinedButton(onClick = {
-                                                sendIsSettlement = false
-                                                sendTarget = conn
-                                            }) { Text("+ Debt") }
-                                            OutlinedButton(onClick = {
-                                                sendIsSettlement = true
-                                                sendTarget = conn
-                                            }) { Text("Settle") }
+                                        var actionsOpen by remember(conn.id) { mutableStateOf(false) }
+                                        Box {
+                                            IconButton(onClick = { actionsOpen = true }) {
+                                                Icon(Icons.Outlined.MoreVert, "Actions for ${conn.displayName}")
+                                            }
+                                            DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                                                listOf("Add shared debt" to false, "Record settlement" to true).forEach { (label, settlement) ->
+                                                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                                                        actionsOpen = false
+                                                        sendIsSettlement = settlement
+                                                        sendTarget = conn
+                                                    })
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -568,5 +606,20 @@ fun CloudSocialSheet(
                 TextButton(onClick = { sendTarget = null }) { Text("Cancel") }
             }
         )
+    }
+}
+
+
+@Composable
+private fun SocialSkeleton() {
+    val colors = HisabTheme.colors
+    Column(
+        Modifier.fillMaxWidth().semantics { contentDescription = "Loading inbox" },
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Spacer(Modifier.fillMaxWidth().height(72.dp).background(colors.card2, RoundedCornerShape(12.dp)))
+        listOf(0.45f, 1f, 0.8f).forEach { width ->
+            Spacer(Modifier.fillMaxWidth(width).height(12.dp).background(colors.card2, RoundedCornerShape(4.dp)))
+        }
     }
 }

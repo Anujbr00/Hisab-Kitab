@@ -237,6 +237,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         val sharedSettlements: List<com.example.data.CloudSettlement> = emptyList(),
         val inboxItems: List<com.example.data.CloudInboxItem> = emptyList(),
         val lookupResult: com.example.data.CloudUserLookup? = null,
+        val lookupQuery: String = "",
         val lookupError: String? = null,
         val busy: Boolean = false
     )
@@ -245,7 +246,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     val cloudSocial: StateFlow<CloudSocialState> = _cloudSocial.asStateFlow()
 
     fun clearCloudLookup() {
-        _cloudSocial.update { it.copy(lookupResult = null, lookupError = null) }
+        _cloudSocial.update { it.copy(lookupQuery = "", lookupResult = null, lookupError = null) }
     }
 
     fun refreshCloudSocial() {
@@ -285,15 +286,15 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
         viewModelScope.launch {
             val token = repo.prefs.sessionToken() ?: return@launch
-            _cloudSocial.update { it.copy(busy = true, lookupError = null) }
+            _cloudSocial.update { it.copy(busy = true, lookupQuery = clean, lookupResult = null, lookupError = null) }
             try {
                 val user = com.example.data.CloudSocialApi.lookupUser(token, clean)
-                _cloudSocial.update { it.copy(lookupResult = user, lookupError = null, busy = false) }
+                _cloudSocial.update { it.copy(lookupResult = user.takeIf { _ -> it.lookupQuery == clean }, lookupError = null, busy = false) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (t: Throwable) {
                 _cloudSocial.update {
-                    it.copy(lookupResult = null, lookupError = t.message ?: "Account not found.", busy = false)
+                    it.copy(lookupResult = null, lookupError = (t.message ?: "Account not found.").takeIf { _ -> it.lookupQuery == clean }, busy = false)
                 }
             }
         }

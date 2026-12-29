@@ -42,6 +42,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
@@ -584,12 +586,21 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DarkMode,
-                            contentDescription = stringResource(R.string.settings_theme),
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
+                        val rotation by animateFloatAsState(
+                            if (colors.isDark) 180f else 0f,
+                            animationSpec = tween(if (prefs.reducedMotion) 0 else 250),
+                            label = "theme_swap"
                         )
+                        IconButton(onClick = {
+                            onSelectTheme(if (colors.isDark) AppThemeMode.LIGHT else AppThemeMode.DARK)
+                        }) {
+                            Icon(
+                                if (colors.isDark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                                contentDescription = if (colors.isDark) "Switch to light theme" else "Switch to dark theme",
+                                tint = colors.text,
+                                modifier = Modifier.size(22.dp).rotate(rotation - if (colors.isDark) 180f else 0f)
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.settings_theme),
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),

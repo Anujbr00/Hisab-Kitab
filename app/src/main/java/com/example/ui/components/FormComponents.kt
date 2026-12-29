@@ -258,7 +258,17 @@ fun HisabDateField(
                 }
             }
         ) {
-            DatePicker(state = pickerState, colors = pickerColors)
+            Column {
+                Row(Modifier.padding(horizontal = 16.dp)) {
+                    listOf("Yesterday" to -1, "Today" to 0).forEach { (label, offset) ->
+                        TextButton(onClick = {
+                            onDateSelected(com.example.data.todayIso(offset))
+                            showPicker = false
+                        }) { Text(label) }
+                    }
+                }
+                DatePicker(state = pickerState, colors = pickerColors)
+            }
         }
     }
 }
@@ -363,7 +373,7 @@ fun <T> HisabDropdown(
                     }
                     .clip(HisabFieldShape)
                     .then(if (anchorTestTag != null) Modifier.testTag(anchorTestTag) else Modifier)
-                    .clickable { expanded = !expanded }
+                    .clickable(role = androidx.compose.ui.semantics.Role.DropdownList) { expanded = !expanded }
             ) {
                 Row(
                     modifier = Modifier

@@ -62,8 +62,8 @@ class UserPreferencesRepository(private val context: Context) {
             else throw e
         }
         .map { prefs ->
-            val themeName = prefs[Keys.THEME_MODE] ?: AppThemeMode.DARK.name
-            val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.DARK
+            val themeName = prefs[Keys.THEME_MODE] ?: AppThemeMode.AUTO.name
+            val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.AUTO
             val langCode = prefs[Keys.APP_LANGUAGE] ?: AppLanguage.ENGLISH.code
             val appLanguage = AppLanguage.entries.firstOrNull { it.code == langCode } ?: AppLanguage.ENGLISH
             val currCode = prefs[Keys.APP_CURRENCY] ?: AppCurrency.INR.code
@@ -244,7 +244,7 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.HIDE_AMOUNTS] = false
             it[Keys.REDUCED_MOTION] = false
             it[Keys.MONTH_START_DAY] = 1
-            it[Keys.THEME_MODE] = AppThemeMode.DARK.name
+            it[Keys.THEME_MODE] = AppThemeMode.AUTO.name
             it[Keys.SIMPLIFY_DEBTS] = true
         }
     }

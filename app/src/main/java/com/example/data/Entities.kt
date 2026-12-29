@@ -249,7 +249,7 @@ data class UserPrefs(
     val hideAmounts: Boolean = false,
     val reducedMotion: Boolean = false,
     val monthStartDay: Int = 1,
-    val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val themeMode: AppThemeMode = AppThemeMode.AUTO,
     val simplifyDebts: Boolean = true,
     val onboardingCompleted: Boolean = true,
     val appLockEnabled: Boolean = false,

@@ -37,7 +37,7 @@ fun allocateShares(total: Long, weights: List<Int>): List<Long> {
     require(total >= 0 && weights.isNotEmpty() && weights.all { it > 0 })
     val denominator = weights.sumOf { it.toLong() }.toBigInteger()
     val divisions = weights.map { (total.toBigInteger() * it.toBigInteger()).divideAndRemainder(denominator) }
-    val shares = divisions.map { it[0].longValueExact() }.toMutableList()
+    val shares = divisions.map { BigDecimal(it[0]).longValueExact() }.toMutableList()
     val leftover = (total - shares.sum()).toInt()
     divisions.indices.sortedByDescending { divisions[it][1] }.take(leftover).forEach { shares[it]++ }
     return shares

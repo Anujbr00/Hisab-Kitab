@@ -2,8 +2,8 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,10 +11,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,7 +31,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -39,19 +41,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,11 +64,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -80,10 +86,14 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.AppThemeMode
 import com.example.ui.components.HisabCard
-import com.example.ui.components.OnboardingAction
+import com.example.ui.components.HisabLabeledField
 import com.example.ui.components.LocalReducedMotion
+import com.example.ui.components.OnboardingSteps
 import com.example.ui.components.ProfileAvatar
 import com.example.ui.components.SegmentedControl
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.ThemeSwapToggle
+import com.example.ui.components.UiverseSweepButton
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabUiState
 import kotlinx.coroutines.launch
@@ -106,25 +116,23 @@ fun OnboardingScreen(
 
     val isLastPage = pagerState.currentPage == ONBOARDING_PAGE_COUNT - 1
 
-    BackHandler(enabled = pagerState.currentPage > 0) {
+    val goToPage: (Int) -> Unit = { target ->
         scope.launch {
-            if (reducedMotion) {
-                pagerState.scrollToPage(pagerState.currentPage - 1)
-            } else {
-                pagerState.animateScrollToPage(pagerState.currentPage - 1)
-            }
+            val clamped = target.coerceIn(0, ONBOARDING_PAGE_COUNT - 1)
+            if (reducedMotion) pagerState.scrollToPage(clamped)
+            else pagerState.animateScrollToPage(clamped)
         }
+    }
+
+    BackHandler(enabled = pagerState.currentPage > 0) {
+        goToPage(pagerState.currentPage - 1)
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {}
-            )
+            .pointerInput(Unit) { detectTapGestures {} }
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .imePadding()
@@ -137,32 +145,76 @@ fun OnboardingScreen(
                 .padding(horizontal = dimensionResource(R.dimen.screen_gutter)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top bar with Skip action
-            Box(
+            // Top Header: Back + Step Counter + Skip + Progress Bar moved to the TOP
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp)
-                    .heightIn(min = 48.dp),
-                contentAlignment = Alignment.CenterEnd
+                    .padding(top = 6.dp, bottom = 6.dp)
             ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = !isLastPage,
-                    enter = fadeIn(tween(if (reducedMotion) 0 else 180)),
-                    exit = fadeOut(tween(if (reducedMotion) 0 else 180))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TextButton(
-                        onClick = { onFinish(nameInput) },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("onboarding_skip_btn")
-                    ) {
-                        Text(
-                            text = stringResource(R.string.onboarding_skip),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.textMuted
-                        )
+                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.CenterStart) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = pagerState.currentPage > 0,
+                            enter = fadeIn(tween(if (reducedMotion) 0 else 180)),
+                            exit = fadeOut(tween(if (reducedMotion) 0 else 150))
+                        ) {
+                            IconButton(
+                                onClick = { goToPage(pagerState.currentPage - 1) },
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.card)
+                                    .border(1.dp, colors.border, CircleShape)
+                                    .testTag("onboarding_back_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = stringResource(R.string.action_back),
+                                    tint = colors.text
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !isLastPage,
+                            enter = fadeIn(tween(if (reducedMotion) 0 else 180)),
+                            exit = fadeOut(tween(if (reducedMotion) 0 else 150))
+                        ) {
+                            TextButton(
+                                onClick = { onFinish(nameInput) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("onboarding_skip_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.onboarding_skip),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.textMuted
+                                )
+                            }
+                        }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Single connected 3-step indicator
+                OnboardingSteps(
+                    steps = listOf(
+                        stringResource(R.string.step_welcome),
+                        stringResource(R.string.step_features),
+                        stringResource(R.string.profile_title)
+                    ),
+                    currentStep = pagerState.currentPage,
+                    onStepClick = { target -> goToPage(target) }
+                )
             }
 
             // Pager slides
@@ -188,71 +240,26 @@ fun OnboardingScreen(
                 }
             }
 
-            // Footer: dots + primary action + optional sign in
+            // Footer: split-ink sweep primary CTA + optional sign in
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 20.dp),
+                    .padding(top = 12.dp, bottom = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(R.string.step_welcome, R.string.step_features, R.string.profile_title).forEachIndexed { idx, label ->
-                        val reached = idx <= pagerState.currentPage
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                Modifier.size(24.dp).background(
-                                    if (reached) colors.primaryButtonBg else colors.card2, CircleShape
-                                ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("${idx + 1}", color = if (reached) colors.primaryButtonFg else colors.textMuted,
-                                    style = MaterialTheme.typography.labelMedium)
-                            }
-                            Text(stringResource(label), color = if (reached) colors.text else colors.textMuted,
-                                style = MaterialTheme.typography.labelSmall)
-                        }
-                        if (idx < ONBOARDING_PAGE_COUNT - 1) {
-                            Spacer(Modifier.width(22.dp).height(2.dp).background(
-                                if (idx < pagerState.currentPage) colors.text else colors.borderStrong
-                            ))
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                OnboardingAction(
+                UiverseSweepButton(
+                    text = stringResource(
+                        if (isLastPage) R.string.onboarding_get_started else R.string.onboarding_next
+                    ),
                     onClick = {
-                        if (isLastPage) {
-                            onFinish(nameInput)
-                        } else {
-                            scope.launch {
-                                val next = (pagerState.currentPage + 1).coerceAtMost(ONBOARDING_PAGE_COUNT - 1)
-                                if (reducedMotion) {
-                                    pagerState.scrollToPage(next)
-                                } else {
-                                    pagerState.animateScrollToPage(next)
-                                }
-                            }
-                        }
+                        if (isLastPage) onFinish(nameInput)
+                        else goToPage(pagerState.currentPage + 1)
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 54.dp)
-                        .testTag("onboarding_primary_btn")
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (isLastPage) R.string.onboarding_get_started else R.string.onboarding_next
-                        ),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
-                }
+                    testTag = "onboarding_primary_btn",
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Box(
                     modifier = Modifier
@@ -280,6 +287,7 @@ fun OnboardingScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WelcomeSlide() {
     val colors = HisabTheme.colors
@@ -293,10 +301,19 @@ private fun WelcomeSlide() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        val glowColor = colors.blue.copy(alpha = 0.16f)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 360.dp)
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowColor, Color.Transparent),
+                            radius = size.maxDimension * 0.65f
+                        )
+                    )
+                }
                 .aspectRatio(4f / 3f)
                 .clip(RoundedCornerShape(28.dp))
                 .then(
@@ -315,7 +332,7 @@ private fun WelcomeSlide() {
             )
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(26.dp))
 
         Text(
             text = stringResource(R.string.onboarding_slide1_title),
@@ -324,7 +341,7 @@ private fun WelcomeSlide() {
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Text(
             text = stringResource(R.string.onboarding_slide1_body),
@@ -333,6 +350,45 @@ private fun WelcomeSlide() {
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TrustPill(icon = Icons.Outlined.WifiOff, label = stringResource(R.string.onboarding_pill_offline))
+            TrustPill(icon = Icons.Outlined.Lock, label = stringResource(R.string.onboarding_pill_lock))
+            TrustPill(icon = Icons.Outlined.Public, label = stringResource(R.string.onboarding_pill_currency))
+        }
+    }
+}
+
+@Composable
+private fun TrustPill(icon: ImageVector, label: String) {
+    val colors = HisabTheme.colors
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.border)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.textMuted,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                color = colors.textMuted
+            )
+        }
     }
 }
 
@@ -365,29 +421,50 @@ private fun FeaturesSlide() {
             modifier = Modifier.padding(horizontal = 8.dp)
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OnboardingFeatureRow(
-                icon = Icons.Outlined.AccountBalanceWallet,
-                iconTint = colors.green,
-                iconBg = colors.greenSoft,
-                title = stringResource(R.string.onboarding_feature_balance_title),
-                body = stringResource(R.string.onboarding_feature_balance_body)
-            )
-            OnboardingFeatureRow(
-                icon = Icons.Outlined.Group,
-                iconTint = colors.blue,
-                iconBg = colors.blueSoft,
-                title = stringResource(R.string.onboarding_feature_splits_title),
-                body = stringResource(R.string.onboarding_feature_splits_body)
-            )
-            OnboardingFeatureRow(
-                icon = Icons.Outlined.ReceiptLong,
-                iconTint = colors.amber,
-                iconBg = colors.amber.copy(alpha = 0.16f),
-                title = stringResource(R.string.onboarding_feature_bills_title),
-                body = stringResource(R.string.onboarding_feature_bills_body)
+            StaggeredEntrance(index = 0) {
+                OnboardingFeatureRow(
+                    icon = Icons.Outlined.AccountBalanceWallet,
+                    iconTint = colors.green,
+                    iconBg = colors.greenSoft,
+                    title = stringResource(R.string.onboarding_feature_balance_title),
+                    body = stringResource(R.string.onboarding_feature_balance_body)
+                )
+            }
+            StaggeredEntrance(index = 1) {
+                OnboardingFeatureRow(
+                    icon = Icons.Outlined.Group,
+                    iconTint = colors.blue,
+                    iconBg = colors.blueSoft,
+                    title = stringResource(R.string.onboarding_feature_splits_title),
+                    body = stringResource(R.string.onboarding_feature_splits_body)
+                )
+            }
+            StaggeredEntrance(index = 2) {
+                OnboardingFeatureRow(
+                    icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                    iconTint = colors.amber,
+                    iconBg = colors.amber.copy(alpha = 0.16f),
+                    title = stringResource(R.string.onboarding_feature_bills_title),
+                    body = stringResource(R.string.onboarding_feature_bills_body)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = colors.card,
+            border = BorderStroke(1.dp, colors.border)
+        ) {
+            Text(
+                text = "QR Sync · Reminders · CSV Export · हिंदी",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                color = colors.textMuted,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
             )
         }
     }
@@ -452,18 +529,6 @@ private fun PersonalizeSlide(
 ) {
     val colors = HisabTheme.colors
     val editAvatarCd = stringResource(R.string.onboarding_cd_edit_avatar)
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = colors.card,
-        unfocusedContainerColor = colors.card,
-        focusedBorderColor = colors.borderStrong,
-        unfocusedBorderColor = colors.border,
-        focusedTextColor = colors.text,
-        unfocusedTextColor = colors.text,
-        focusedPlaceholderColor = colors.textMuted,
-        unfocusedPlaceholderColor = colors.textMuted,
-        focusedLabelColor = colors.textMuted,
-        unfocusedLabelColor = colors.textMuted
-    )
 
     Column(
         modifier = Modifier
@@ -476,12 +541,11 @@ private fun PersonalizeSlide(
         Box(
             modifier = Modifier
                 .clip(CircleShape)
-                .semantics {
-                    contentDescription = editAvatarCd
-                }
+                .border(2.dp, colors.borderStrong, CircleShape)
+                .semantics { contentDescription = editAvatarCd }
                 .testTag("onboarding_avatar_btn")
                 .clickable(role = Role.Button, onClick = onEditAvatar)
-                .padding(4.dp),
+                .padding(5.dp),
             contentAlignment = Alignment.Center
         ) {
             ProfileAvatar(
@@ -493,7 +557,14 @@ private fun PersonalizeSlide(
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.onboarding_tap_avatar),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textMuted
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         Text(
             text = stringResource(R.string.onboarding_slide3_title),
@@ -502,7 +573,7 @@ private fun PersonalizeSlide(
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = stringResource(R.string.onboarding_slide3_body),
@@ -512,9 +583,9 @@ private fun PersonalizeSlide(
             modifier = Modifier.padding(horizontal = 8.dp)
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-        com.example.ui.components.HisabLabeledField(
+        HisabLabeledField(
             label = stringResource(R.string.onboarding_name_label),
             value = nameInput,
             onValueChange = onNameChange,
@@ -527,16 +598,28 @@ private fun PersonalizeSlide(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        Text(
-            text = stringResource(R.string.onboarding_theme_label),
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.textMuted,
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp, start = 4.dp)
-        )
+                .padding(bottom = 8.dp, start = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_theme_label),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textMuted
+            )
+            ThemeSwapToggle(
+                isDark = colors.isDark,
+                onToggle = {
+                    onSelectTheme(if (colors.isDark) AppThemeMode.LIGHT else AppThemeMode.DARK)
+                },
+                testTag = "onboarding_theme_swap"
+            )
+        }
 
         SegmentedControl(
             options = AppThemeMode.entries.map { it.label },

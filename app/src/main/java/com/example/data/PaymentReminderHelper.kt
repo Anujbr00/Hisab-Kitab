@@ -125,12 +125,17 @@ object PaymentReminderHelper {
             .setContentIntent(pendingIntent)
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context).notify(summary.person.id.hashCode(), notification)
-        }.onFailure {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
             return false
         }
-        return true
+        return try {
+            NotificationManagerCompat.from(context).notify(summary.person.id.hashCode(), notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     private fun ensureChannel(context: Context) {

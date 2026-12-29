@@ -5,10 +5,13 @@ import com.example.data.periodReport
 import com.example.data.isoToUtcMillis
 import com.example.data.AppCurrency
 import com.example.data.inCurrency
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,19 +41,28 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -58,9 +71,12 @@ import com.example.data.computeEmiSchedule
 import com.example.data.computePersonStats
 import com.example.data.daysInMonth
 import com.example.data.daysUntilIso
+import com.example.data.formatCompactInr
+import com.example.data.formatDisplayDate
 import com.example.data.formatDueLabel
 import com.example.data.formatInr
 import com.example.data.monthPrefix
+import com.example.data.utcMillisToIso
 import com.example.ui.components.EmiLogoBadge
 import com.example.ui.components.HisabCard
 import com.example.ui.components.PersonAvatar
@@ -126,13 +142,26 @@ fun HomeScreen(
     val smallVal = if (owedIsLarger) youOwe else owedToYou
     val pendingBeside = if (owedIsLarger) pendToYou else pendYouOwe
     val report = state.periodReport()
-    val lastDay = ((isoToUtcMillis(report.end)!! - isoToUtcMillis(report.start)!!) / 86400000L).toInt()
-    fun periodDay(date: String): Int? {
-        if (date < report.start || date >= report.end) return null
-        return (((isoToUtcMillis(date) ?: return null) - isoToUtcMillis(report.start)!!) / 86400000L).toInt() + 1
+    val startMs = isoToUtcMillis(report.start)
+    val endMs = isoToUtcMillis(report.end)
+    val lastDay = if (startMs != null && endMs != null && endMs > startMs) {
+        ((endMs - startMs) / 86400000L).toInt().coerceIn(28, 31)
+    } else {
+        daysInMonth(state.viewYear, state.viewMonth)
     }
-    val debtDays = state.debts.mapNotNull { periodDay(it.date) }.toSet()
-    val expenseDays = report.entries.mapNotNull { periodDay(it.date) }.toSet()
+    fun periodDay(date: String): Int? {
+        if (startMs == null || date < report.start || date >= report.end) return null
+        return (((isoToUtcMillis(date) ?: return null) - startMs) / 86400000L).toInt() + 1
+    }
+    val dailyTotals = remember(report.start, report.entries, lastDay) {
+        val buckets = DoubleArray(lastDay)
+        report.entries.forEach { entry ->
+            val day = periodDay(entry.date) ?: return@forEach
+            if (day in 1..lastDay) buckets[day - 1] += entry.amount
+        }
+        buckets.toList()
+    }
+    val maxDailySpending = remember(dailyTotals) { dailyTotals.maxOrNull() ?: 0.0 }
 
     val upcomingPayments = buildList {
         state.subscriptions
@@ -252,19 +281,20 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(top = 6.dp, end = 6.dp)
-                                    .size(16.dp)
+                                    .padding(top = 4.dp, end = 4.dp)
+                                    .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
                                     .clip(CircleShape)
                                     .background(colors.red)
-                                    .border(1.5.dp, colors.bg, CircleShape),
+                                    .border(1.5.dp, colors.bg, CircleShape)
+                                    .padding(horizontal = 4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (notificationCount > 9) "9+" else "$notificationCount",
+                                    text = if (notificationCount > 99) "99+" else "$notificationCount",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 8.sp,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        lineHeight = 9.sp
+                                        lineHeight = 11.sp
                                     ),
                                     color = androidx.compose.ui.graphics.Color.White,
                                     maxLines = 1
@@ -337,7 +367,6 @@ fun HomeScreen(
                     hideAmounts = hide,
                     reducedMotion = state.prefs.reducedMotion,
                     isDebtRed = !owedIsLarger,
-                    rollTrigger = state.rollTrigger,
                     fontSize = 48.sp,
                     modifier = Modifier
                         .alignByBaseline()
@@ -374,95 +403,317 @@ fun HomeScreen(
         }
 
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val overdue = upcomingPayments.filter { it.dueDateIso < com.example.data.todayIso() }
-                overdue.forEach { bill ->
-                    androidx.compose.material3.TextButton(onClick = { onOpenBills(if (bill.isEmi) BillsTab.EMIS else BillsTab.SUBS) }) {
-                        Text("Overdue · ${bill.title} · ${formatInr(bill.amount, hide)}")
+                if (overdue.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        overdue.forEach { bill ->
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.redSoft,
+                                border = BorderStroke(1.dp, colors.red.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onOpenBills(if (bill.isEmi) BillsTab.EMIS else BillsTab.SUBS) }
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.home_overdue_fmt, bill.title, formatInr(bill.amount, hide)),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = colors.red,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
                     }
                 }
-                if (reviewCount > 0) androidx.compose.material3.TextButton(onClick = onReviewShared) { Text("Review $reviewCount shared entries") }
-                Text("Spending ${formatInr(report.spending, hide)} · Cash paid ${formatInr(report.cashPaid, hide)}")
-                Text("Period beginning ${report.start}", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                AppCurrency.entries.forEach { currency ->
+                if (reviewCount > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.blueSoft,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onReviewShared)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_review_shared_fmt, reviewCount),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.blue,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(
+                        R.string.home_period_spending_fmt,
+                        formatInr(report.spending, hide),
+                        formatInr(report.cashPaid, hide)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = colors.text
+                )
+                Text(
+                    text = stringResource(R.string.home_period_start_fmt, formatDisplayDate(report.start)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textMuted
+                )
+                val visibleCurrencies = AppCurrency.entries.filter { currency ->
                     val ledger = fullState.inCurrency(currency.code)
-                    val balance = ledger.people.sumOf { computePersonStats(it.id, ledger.debts).confirmed }
-                    if (currency == state.prefs.currency || ledger.debts.isNotEmpty() || ledger.expenses.isNotEmpty() ||
-                        ledger.groupItems.isNotEmpty() || ledger.loans.isNotEmpty() || ledger.subscriptions.isNotEmpty()) {
-                        androidx.compose.material3.TextButton(onClick = { onCurrency(currency) }) {
-                            Text("${currency.code} · Net ${formatInr(balance, hide, cur = currency)}")
+                    currency == state.prefs.currency || ledger.debts.isNotEmpty() || ledger.expenses.isNotEmpty() ||
+                        ledger.groupItems.isNotEmpty() || ledger.loans.isNotEmpty() || ledger.subscriptions.isNotEmpty()
+                }
+                if (visibleCurrencies.size > 1) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        visibleCurrencies.forEach { currency ->
+                            val ledger = fullState.inCurrency(currency.code)
+                            val balance = ledger.people.sumOf { computePersonStats(it.id, ledger.debts).confirmed }
+                            val selected = currency == state.prefs.currency
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) colors.primaryButtonBg else colors.card,
+                                border = BorderStroke(1.dp, if (selected) colors.primaryButtonBg else colors.border),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onCurrency(currency) }
+                            ) {
+                                Text(
+                                    text = "${currency.code} · ${formatInr(balance, hide, cur = currency)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = if (selected) colors.primaryButtonFg else colors.text,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Dashed Timeline with animated stems
+        // Daily Spending Bar Chart (scaled to highest day, tap/drag to inspect)
         item {
-            Spacer(modifier = Modifier.height(26.dp))
-            val dashColor = colors.textMuted.copy(alpha = 0.28f)
-            val dotGreen = colors.green
-            val dotRed = colors.red
-            val dotWhite = colors.text.copy(alpha = 0.55f)
-            val timelineProgress = rememberDrawProgress(
-                triggerKey = "${state.viewYear}-${state.viewMonth}-${debtDays.size}-${expenseDays.size}",
-                durationMs = 700,
-                delayMs = 120L
+            Spacer(modifier = Modifier.height(22.dp))
+            var selectedDayIndex by remember(report.start, state.prefs.currency) { mutableStateOf<Int?>(null) }
+            val chartMax = if (maxDailySpending > 0.0) maxDailySpending else 1.0
+            val gridColor = colors.border
+            val barColor = colors.text.copy(alpha = 0.78f)
+            val barDimColor = colors.text.copy(alpha = 0.22f)
+            val barSelectedColor = colors.green
+            val barGuideColor = colors.textMuted.copy(alpha = 0.35f)
+            val zeroLabel = "${com.example.ui.theme.LocalAppCurrency.current.symbol}0"
+            val barProgress = rememberDrawProgress(
+                triggerKey = "${report.start}-${state.prefs.currency.code}-${dailyTotals.sum().toLong()}",
+                durationMs = 640,
+                delayMs = 80L
             )
+            val selectedIso = remember(selectedDayIndex, startMs) {
+                val idx = selectedDayIndex ?: return@remember null
+                if (startMs == null) null else utcMillisToIso(startMs + idx * 86_400_000L)
+            }
+            val selectedAmount = selectedDayIndex?.let { dailyTotals.getOrNull(it) } ?: 0.0
+
             StaggeredEntrance(index = 1, triggerKey = "${state.viewYear}-${state.viewMonth}") {
-                Column {
-                    Canvas(
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_daily_chart")
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(78.dp)
+                            .padding(bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        val baselineY = size.height - 4f
-                        drawLine(
-                            color = dashColor,
-                            start = Offset(0f, baselineY),
-                            end = Offset(size.width * timelineProgress, baselineY),
-                            strokeWidth = 3f,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
+                        Text(
+                            text = stringResource(R.string.home_chart_title),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.text
                         )
-
-                        val allDays = (debtDays + expenseDays).sorted()
-                        allDays.forEachIndexed { i, day ->
-                            val frac = ((day - 1).toFloat() / (lastDay - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
-                            val x = frac * size.width
-                            val hasDebt = day in debtDays
-                            val stemH = if (hasDebt) 34f else 18f
-                            val localGrow = ((timelineProgress - i * 0.08f) / 0.45f).coerceIn(0f, 1f)
-                            val animatedStem = stemH * localGrow
-                            val col = when {
-                                hasDebt && !owedIsLarger -> dotRed
-                                hasDebt -> dotGreen
-                                else -> dotWhite
+                        if (selectedDayIndex != null && selectedIso != null) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.card2,
+                                border = BorderStroke(1.dp, colors.borderStrong),
+                                modifier = Modifier.testTag("home_chart_tooltip")
+                            ) {
+                                Text(
+                                    text = "${formatDisplayDate(selectedIso)} · ${formatInr(selectedAmount, hide)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
                             }
-                            if (localGrow > 0f) {
-                                drawLine(
-                                    color = col.copy(alpha = 0.45f * localGrow),
-                                    start = Offset(x, baselineY),
-                                    end = Offset(x, baselineY - animatedStem),
-                                    strokeWidth = 3f
-                                )
-                                drawCircle(
-                                    color = col,
-                                    radius = (if (hasDebt) 6f else 4f) * localGrow,
-                                    center = Offset(x, baselineY - animatedStem)
-                                )
+                        } else {
+                            Text(
+                                text = stringResource(
+                                    if (maxDailySpending > 0.0) R.string.home_chart_hint else R.string.home_chart_empty
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(148.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 3 y-axis labels: max, mid, 0
+                        Column(
+                            modifier = Modifier
+                                .width(42.dp)
+                                .height(136.dp)
+                                .padding(end = 6.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = if (hide || maxDailySpending <= 0.0) zeroLabel.takeIf { maxDailySpending <= 0.0 && !hide } ?: "••" else formatCompactInr(maxDailySpending),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                                color = colors.textMuted,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (hide || maxDailySpending <= 0.0) zeroLabel.takeIf { maxDailySpending <= 0.0 && !hide } ?: "••" else formatCompactInr(maxDailySpending / 2.0),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                                color = colors.textMuted,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (hide) "••" else zeroLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                                color = colors.textMuted,
+                                maxLines = 1
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(136.dp)
+                        ) {
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(lastDay, dailyTotals) {
+                                        fun pickIndex(x: Float): Int {
+                                            if (size.width <= 0 || lastDay <= 0) return 0
+                                            val frac = (x / size.width.toFloat()).coerceIn(0f, 0.9999f)
+                                            return (frac * lastDay).toInt().coerceIn(0, lastDay - 1)
+                                        }
+                                        detectTapGestures { offset ->
+                                            val idx = pickIndex(offset.x)
+                                            selectedDayIndex = if (selectedDayIndex == idx) null else idx
+                                        }
+                                    }
+                                    .pointerInput(lastDay, dailyTotals) {
+                                        fun pickIndex(x: Float): Int {
+                                            if (size.width <= 0 || lastDay <= 0) return 0
+                                            val frac = (x / size.width.toFloat()).coerceIn(0f, 0.9999f)
+                                            return (frac * lastDay).toInt().coerceIn(0, lastDay - 1)
+                                        }
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { offset -> selectedDayIndex = pickIndex(offset.x) },
+                                            onHorizontalDrag = { change, _ ->
+                                                change.consume()
+                                                selectedDayIndex = pickIndex(change.position.x)
+                                            }
+                                        )
+                                    }
+                            ) {
+                                val w = size.width
+                                val h = size.height
+                                val topPad = 4f
+                                val botPad = 2f
+                                val usableH = (h - topPad - botPad).coerceAtLeast(1f)
+                                val baselineY = h - botPad
+
+                                // Horizontal grid lines at max, mid, 0
+                                for (i in 0..2) {
+                                    val y = topPad + (usableH / 2f) * i
+                                    drawLine(
+                                        color = gridColor,
+                                        start = Offset(0f, y),
+                                        end = Offset(w, y),
+                                        strokeWidth = if (i == 2) 2f else 1.25f,
+                                        pathEffect = if (i < 2) PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) else null
+                                    )
+                                }
+
+                                val count = lastDay.coerceAtLeast(1)
+                                val slotW = w / count
+                                val barW = (slotW * 0.72f).coerceIn(3f, 22f)
+                                val radius = CornerRadius(x = (barW / 2.2f).coerceAtMost(8f), y = (barW / 2.2f).coerceAtMost(8f))
+
+                                // Guide line for selected day
+                                selectedDayIndex?.let { sel ->
+                                    val cx = sel * slotW + slotW / 2f
+                                    drawLine(
+                                        color = barGuideColor,
+                                        start = Offset(cx, topPad),
+                                        end = Offset(cx, baselineY),
+                                        strokeWidth = 2f
+                                    )
+                                }
+
+                                if (maxDailySpending > 0.0) {
+                                    for (i in 0 until count) {
+                                        val amt = dailyTotals.getOrElse(i) { 0.0 }
+                                        if (amt <= 0.0) continue
+                                        val ratio = (amt / chartMax).toFloat().coerceIn(0f, 1f)
+                                        val barH = (usableH * ratio * barProgress).coerceAtLeast(if (barProgress > 0.1f) 4f else 0f)
+                                        val left = i * slotW + (slotW - barW) / 2f
+                                        val top = baselineY - barH
+                                        val fill = when {
+                                            selectedDayIndex == i -> barSelectedColor
+                                            selectedDayIndex != null -> barDimColor
+                                            else -> barColor
+                                        }
+                                        drawRoundRect(
+                                            color = fill,
+                                            topLeft = Offset(left, top),
+                                            size = Size(barW, barH),
+                                            cornerRadius = radius
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 42.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         listOf("1", "8", "15", "22", lastDay.toString()).forEach { day ->
                             Text(
                                 text = day,
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = colors.textMuted
                             )
                         }
@@ -553,7 +804,12 @@ fun HomeScreen(
                         }
                     }
 
-                val recent = state.people.take(4)
+                val latestActivityByPerson = state.debts
+                    .groupBy { it.personId }
+                    .mapValues { (_, list) -> list.maxOfOrNull { it.createdAt } ?: 0L }
+                val recent = state.people
+                    .sortedByDescending { latestActivityByPerson[it.id] ?: it.createdAt }
+                    .take(4)
                 if (recent.isEmpty()) {
                     Text(
                         text = stringResource(R.string.home_empty_entries),
@@ -566,8 +822,8 @@ fun HomeScreen(
                         val stats = computePersonStats(p.id, state.debts)
                         val mainText = when {
                             stats.confirmed > 0 -> formatInr(stats.confirmed, hide)
-                            stats.confirmed < 0 -> "You owe ${formatInr(abs(stats.confirmed), hide)}"
-                            else -> "Settled"
+                            stats.confirmed < 0 -> "${stringResource(R.string.home_you_owe)} ${formatInr(abs(stats.confirmed), hide)}"
+                            else -> stringResource(R.string.home_settled)
                         }
                         val mainColor = if (stats.confirmed < 0) colors.red else colors.text
 

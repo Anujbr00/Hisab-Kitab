@@ -629,33 +629,32 @@ fun EditNameDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
-    val colors = HisabTheme.colors
     var input by remember(currentName) { mutableStateOf(currentName) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.card,
-        title = { Text("Edit display name", color = colors.text) },
-        text = {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.card2,
-                    unfocusedContainerColor = colors.card2,
-                    focusedTextColor = colors.text,
-                    unfocusedTextColor = colors.text
-                )
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(input); onDismiss() }) { Text("Save", color = colors.text) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textMuted) }
-        }
-    )
+    com.example.ui.components.AppDialogCard(
+        title = "Edit display name",
+        onDismiss = onDismiss
+    ) {
+        com.example.ui.components.AppTextField(
+            value = input,
+            onValueChange = { input = it },
+            label = "Display name",
+            placeholder = "Your name",
+            testTag = "edit_display_name_input"
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        com.example.ui.components.PrimaryPillButton(
+            text = "Save",
+            enabled = input.trim().isNotEmpty(),
+            onClick = {
+                onSave(input.trim())
+                onDismiss()
+            }
+        )
+        com.example.ui.components.SecondaryPillButton(
+            text = "Cancel",
+            onClick = onDismiss
+        )
+    }
 }
 
 @Composable
@@ -666,62 +665,43 @@ fun MonthStartDialog(
 ) {
     val colors = HisabTheme.colors
     val days = listOf(1, 5, 10, 15, 20, 25)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.card,
-        title = { Text("Month starts on", color = colors.text) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                days.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        row.forEach { d ->
-                            val selected = d == currentDay
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) colors.primaryButtonBg else colors.card2,
-                                border = BorderStroke(1.dp, colors.border),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onSelect(d); onDismiss() }
-                            ) {
-                                Box(modifier = Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = "${d}${if (d == 1) "st" else if (d == 25) "th" else "th"}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) colors.primaryButtonFg else colors.text
-                                    )
-                                }
+    com.example.ui.components.AppDialogCard(
+        title = "Month starts on",
+        subtitle = "Pick the day your monthly spending cycle resets.",
+        onDismiss = onDismiss
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            days.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { d ->
+                        val selected = d == currentDay
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) colors.primaryButtonBg else colors.card,
+                            border = BorderStroke(1.dp, if (selected) colors.primaryButtonBg else colors.border),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onSelect(d); onDismiss() }
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "${d}${if (d == 1) "st" else "th"}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (selected) colors.primaryButtonFg else colors.text
+                                )
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close", color = colors.textMuted) }
         }
-    )
-}
-
-@Composable
-fun ResetConfirmDialog(
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    val colors = HisabTheme.colors
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.card,
-        title = { Text("Reset demo data?", color = colors.text) },
-        text = { Text("This clears all saved local entries and restores the starter HisabKitab dataset.", color = colors.textMuted) },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(); onDismiss() }) { Text("Reset", color = colors.red, fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textMuted) }
-        }
-    )
+        Spacer(modifier = Modifier.height(4.dp))
+        com.example.ui.components.SecondaryPillButton(
+            text = "Close",
+            onClick = onDismiss
+        )
+    }
 }
 
 @Composable
@@ -731,26 +711,40 @@ fun ImportBackupConfirmDialog(
     onConfirm: (Boolean) -> Unit
 ) {
     var replace by remember { mutableStateOf(false) }
-    val colors = HisabTheme.colors
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.card,
-        title = { Text("Restore backup?", color = colors.text) },
-        text = { Column {
-            Text(summaryText, color = colors.textMuted)
-            TextButton(onClick = { replace = !replace }) { Text(if (replace) "Use merge instead" else "Replace entire ledger instead") }
-        } },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(replace); onDismiss() },
-                modifier = Modifier.testTag("confirm_import_backup_btn")
-            ) { Text(if (replace) "Confirm replacement" else "Merge backup", color = colors.green, fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("cancel_import_backup_btn")
-            ) { Text("Cancel", color = colors.textMuted) }
+    com.example.ui.components.AppDialogCard(
+        title = "Restore backup?",
+        subtitle = summaryText,
+        onDismiss = onDismiss
+    ) {
+        com.example.ui.components.SecondaryPillButton(
+            text = if (replace) "Use merge instead" else "Replace entire ledger instead",
+            onClick = { replace = !replace }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        if (replace) {
+            com.example.ui.components.DestructivePillButton(
+                text = "Confirm replacement",
+                filled = true,
+                testTag = "confirm_import_backup_btn",
+                onClick = {
+                    onConfirm(true)
+                    onDismiss()
+                }
+            )
+        } else {
+            com.example.ui.components.PrimaryPillButton(
+                text = "Merge backup",
+                testTag = "confirm_import_backup_btn",
+                onClick = {
+                    onConfirm(false)
+                    onDismiss()
+                }
+            )
         }
-    )
+        com.example.ui.components.SecondaryPillButton(
+            text = "Cancel",
+            testTag = "cancel_import_backup_btn",
+            onClick = onDismiss
+        )
+    }
 }

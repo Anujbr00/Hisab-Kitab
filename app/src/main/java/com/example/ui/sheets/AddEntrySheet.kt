@@ -10,9 +10,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +49,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AddMode
+import com.example.data.DebtEntity
 import com.example.data.DefaultCategories
 import com.example.data.PaymentMethods
 import com.example.data.PersonEntity
@@ -85,28 +92,45 @@ fun AddEntrySheet(
     people: List<PersonEntity>,
     initialMode: AddMode = AddMode.EXPENSE,
     presetPersonId: String? = null,
+    editingDebt: DebtEntity? = null,
     onClose: () -> Unit,
     onAddNewPersonInline: () -> Unit,
     onSaveExpense: (amount: Double, date: String, categoryId: String, note: String, method: String) -> Unit,
-    onSaveDebt: (personId: String, dir: String, amount: Double, date: String, note: String, method: String) -> Unit
+    onSaveDebt: (personId: String, dir: String, amount: Double, date: String, note: String, method: String) -> Unit,
+    onUpdateDebt: ((DebtEntity) -> Unit)? = null
 ) {
     BackHandler(onBack = onClose)
     val colors = HisabTheme.colors
     val focusManager = LocalFocusManager.current
+    val isEditingDebt = editingDebt != null
+    val isEditingRepayment = editingDebt?.dir == "they_returned" || editingDebt?.dir == "i_returned"
+    val initialExpr = remember(editingDebt) {
+        if (editingDebt == null) "0"
+        else java.math.BigDecimal.valueOf(editingDebt.amount).stripTrailingZeros().toPlainString()
+            .ifBlank { "0" }
+    }
 
-    var mode by remember { mutableStateOf(initialMode) }
-    var expr by remember { mutableStateOf("0") }
-    var note by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(todayIso()) }
-    var method by remember { mutableStateOf("UPI") }
+    var mode by remember(editingDebt, initialMode) {
+        mutableStateOf(
+            when (editingDebt?.dir) {
+                "they_owe", "i_returned" -> AddMode.THEY_OWE
+                "i_owe", "they_returned" -> AddMode.I_OWE
+                else -> initialMode
+            }
+        )
+    }
+    var expr by remember(editingDebt) { mutableStateOf(initialExpr) }
+    var note by remember(editingDebt) { mutableStateOf(editingDebt?.note.orEmpty()) }
+    var date by remember(editingDebt) { mutableStateOf(editingDebt?.date?.ifBlank { todayIso() } ?: todayIso()) }
+    var method by remember(editingDebt) { mutableStateOf(editingDebt?.method?.ifBlank { "UPI" } ?: "UPI") }
     var categoryId by remember { mutableStateOf("food") }
-    var selectedPersonId by remember(presetPersonId, people) {
-        mutableStateOf(presetPersonId ?: people.firstOrNull()?.id ?: "")
+    var selectedPersonId by remember(presetPersonId, editingDebt, people) {
+        mutableStateOf(editingDebt?.personId ?: presetPersonId ?: people.firstOrNull()?.id ?: "")
     }
     var noteFocused by remember { mutableStateOf(false) }
 
     val amount = evalMathExpression(expr)
-    val isDebt = mode != AddMode.EXPENSE
+    val isDebt = isEditingDebt || mode != AddMode.EXPENSE
     val selectedPerson = people.find { it.id == selectedPersonId }
     val canSave = amount > 0.0 && (!isDebt || selectedPerson != null)
 
@@ -143,68 +167,109 @@ fun AddEntrySheet(
                     tint = colors.text
                 )
             }
-            SegmentedControl(
-                options = AddMode.entries.map { it.label },
-                selectedIndex = mode.ordinal,
-                onSelect = {
-                    focusManager.clearFocus()
-                    mode = AddMode.entries[it]
-                },
-                modifier = Modifier.weight(1f),
-                testTagPrefix = "add_mode"
-            )
+            if (isEditingDebt) {
+                val debtModes = listOf(AddMode.THEY_OWE, AddMode.I_OWE)
+                if (isEditingRepayment) {
+                    Text(
+                        text = stringResource(R.string.person_entry_update_title),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.text,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp)
+                    )
+                } else {
+                    SegmentedControl(
+                        options = debtModes.map { it.label },
+                        selectedIndex = if (mode == AddMode.I_OWE) 1 else 0,
+                        onSelect = {
+                            focusManager.clearFocus()
+                            mode = debtModes[it]
+                        },
+                        modifier = Modifier.weight(1f),
+                        testTagPrefix = "add_mode_edit"
+                    )
+                }
+            } else {
+                SegmentedControl(
+                    options = AddMode.entries.map { it.label },
+                    selectedIndex = mode.ordinal,
+                    onSelect = {
+                        focusManager.clearFocus()
+                        mode = AddMode.entries[it]
+                    },
+                    modifier = Modifier.weight(1f),
+                    testTagPrefix = "add_mode"
+                )
+            }
         }
         HorizontalDivider(color = colors.border, thickness = 1.dp)
 
-        // Balanced scrollable middle section: compact amount hero + form fields right above keypad
-        Column(
+        // Middle section: amount hero centered in free space above bottom form fields, never collapsing below 104dp
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 18.dp, vertical = 10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 76.dp, max = 140.dp)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                    ) { focusManager.clearFocus() }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "${com.example.ui.theme.LocalAppCurrency.current.symbol}$expr",
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = 46.sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = colors.text,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        modifier = Modifier.fillMaxWidth()
+            val formMaxHeight = (maxHeight - 104.dp).coerceAtLeast(160.dp)
+            Column(modifier = Modifier.fillMaxSize()) {
+                val amountText = "${com.example.ui.theme.LocalAppCurrency.current.symbol}$expr"
+                var amountFontSp by remember(amountText) { mutableFloatStateOf(56f) }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 96.dp)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable(
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() }
+                            ) { focusManager.clearFocus() }
                     )
-                    if (hasOperator(expr)) {
-                        Spacer(modifier = Modifier.height(4.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "= ${formatInr(amount)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.amber,
+                            text = amountText,
+                            style = MaterialTheme.typography.displayLarge.copy(
+                                fontSize = amountFontSp.sp,
+                                lineHeight = (amountFontSp * 1.12f).sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = colors.text,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
+                            maxLines = 1,
+                            softWrap = false,
+                            onTextLayout = { result ->
+                                if (result.didOverflowWidth && amountFontSp > 20f) {
+                                    amountFontSp = (amountFontSp * 0.88f).coerceAtLeast(20f)
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("add_amount_display")
                         )
+                        if (hasOperator(expr)) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "= ${formatInr(amount)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.amber,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
-            }
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = formMaxHeight)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 if (isDebt) {
                     val isVerified = selectedPerson?.verified == true
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -213,13 +278,13 @@ fun AddEntrySheet(
                             color = if (isVerified) colors.blueSoft else colors.card2
                         ) {
                             Text(
-                                text = if (isVerified) {
-                                    "Awaits ${selectedPerson?.name}'s confirmation (grey)"
-                                } else {
-                                    "Saved on this device · updates balance right away"
+                                text = when {
+                                    isEditingRepayment -> stringResource(R.string.person_entry_repayment_note)
+                                    isVerified -> "Awaits ${selectedPerson?.name}'s confirmation (grey)"
+                                    else -> "Saved on this device · updates balance right away"
                                 },
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (isVerified) colors.blue else colors.textMuted,
+                                color = if (isVerified && !isEditingRepayment) colors.blue else colors.textMuted,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
                         }
@@ -332,6 +397,11 @@ fun AddEntrySheet(
                 }
 
                 if (!isDebt) {
+                    val catListState = rememberLazyListState()
+                    val selectedCatIdx = DefaultCategories.indexOfFirst { it.id == categoryId }.coerceAtLeast(0)
+                    LaunchedEffect(selectedCatIdx) {
+                        catListState.animateScrollToItem(selectedCatIdx)
+                    }
                     Column {
                         Text(
                             text = "Category",
@@ -339,21 +409,24 @@ fun AddEntrySheet(
                             color = colors.textMuted,
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                        LazyRow(
+                            state = catListState,
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            DefaultCategories.forEach { cat ->
+                            itemsIndexed(DefaultCategories, key = { _, cat -> cat.id }) { _, cat ->
                                 val active = categoryId == cat.id
+                                val chipBg = if (active) colors.primaryButtonBg else colors.card
+                                val chipFg = if (active) colors.primaryButtonFg else colors.text
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (active) colors.primaryButtonBg else colors.card,
+                                    color = chipBg,
+                                    contentColor = chipFg,
                                     border = BorderStroke(1.dp, if (active) Color.Transparent else colors.border),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(999.dp))
+                                        .testTag("add_cat_${cat.id}")
                                         .clickable {
                                             focusManager.clearFocus()
                                             categoryId = cat.id
@@ -367,13 +440,18 @@ fun AddEntrySheet(
                                         Icon(
                                             imageVector = cat.icon,
                                             contentDescription = null,
-                                            tint = if (active) colors.primaryButtonFg else cat.color,
+                                            tint = if (active) chipFg else cat.color,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
                                             text = cat.name,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (active) colors.primaryButtonFg else colors.textMuted
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = chipFg,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -382,6 +460,7 @@ fun AddEntrySheet(
                     }
                 }
             }
+        }
         }
 
         // Sticky keypad footer — hides calculator keypad automatically when Note field is focused
@@ -407,7 +486,23 @@ fun AddEntrySheet(
                 Button(
                     onClick = {
                         focusManager.clearFocus()
-                        if (mode == AddMode.EXPENSE) {
+                        if (editingDebt != null && onUpdateDebt != null) {
+                            val dir = if (isEditingRepayment) {
+                                editingDebt.dir
+                            } else {
+                                if (mode == AddMode.THEY_OWE) "they_owe" else "i_owe"
+                            }
+                            onUpdateDebt(
+                                editingDebt.copy(
+                                    personId = selectedPersonId.ifBlank { editingDebt.personId },
+                                    dir = dir,
+                                    amount = amount,
+                                    date = date.ifBlank { todayIso() },
+                                    note = note.trim(),
+                                    method = method
+                                )
+                            )
+                        } else if (mode == AddMode.EXPENSE) {
                             onSaveExpense(amount, date, categoryId, note, method)
                         } else {
                             val dir = if (mode == AddMode.THEY_OWE) "they_owe" else "i_owe"
@@ -429,7 +524,11 @@ fun AddEntrySheet(
                         .testTag("add_save_button")
                 ) {
                     Text(
-                        text = if (noteFocused) "Done · Save" else "Save",
+                        text = when {
+                            isEditingDebt -> stringResource(R.string.person_entry_update_btn)
+                            noteFocused -> "Done · Save"
+                            else -> "Save"
+                        },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                 }

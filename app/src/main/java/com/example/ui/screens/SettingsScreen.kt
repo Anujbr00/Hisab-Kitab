@@ -47,7 +47,6 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -62,7 +61,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.filled.Check
@@ -118,6 +116,7 @@ fun SettingsScreen(
     onExportCsv: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onImportKhatabook: () -> Unit = {},
     onSelectMonthStart: () -> Unit,
     onSelectTheme: (AppThemeMode) -> Unit,
     onOpenUpiId: () -> Unit,
@@ -129,8 +128,6 @@ fun SettingsScreen(
     onToggleBiometric: (Boolean) -> Unit = {},
     onChangePin: () -> Unit = {},
     biometricAvailable: Boolean = false,
-    onReplayDigitRoll: () -> Unit,
-    onResetDemo: () -> Unit,
     onOpenAuth: () -> Unit,
     onSignOut: () -> Unit,
     onOpenProfile: () -> Unit = {},
@@ -144,75 +141,73 @@ fun SettingsScreen(
     var confirmImport by remember { mutableStateOf(false) }
     var showCurrencyDialog by remember { mutableStateOf(false) }
     if (showCurrencyDialog) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showCurrencyDialog = false },
-            containerColor = colors.card,
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_currency),
-                    color = colors.text
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppCurrency.entries.forEach { curr ->
-                        val selected = prefs.currency == curr
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) colors.card3 else colors.card2,
-                            border = BorderStroke(1.dp, if (selected) colors.text.copy(alpha = 0.35f) else colors.border),
+        com.example.ui.components.AppDialogCard(
+            title = stringResource(R.string.settings_currency),
+            subtitle = "Applies across your home balance, spending charts, and new entries.",
+            onDismiss = { showCurrencyDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppCurrency.entries.forEach { curr ->
+                    val selected = prefs.currency == curr
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) colors.card3 else colors.card,
+                        border = BorderStroke(1.dp, if (selected) colors.text.copy(alpha = 0.4f) else colors.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .testTag("currency_option_${curr.code.lowercase()}")
+                            .clickable {
+                                onSelectCurrency(curr)
+                                showCurrencyDialog = false
+                            }
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .testTag("currency_option_${curr.code.lowercase()}")
-                                .clickable {
-                                    onSelectCurrency(curr)
-                                    showCurrencyDialog = false
-                                }
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = curr.label,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                    ),
-                                    color = colors.text
+                            Text(
+                                text = curr.label,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = colors.text
+                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = colors.green,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                if (selected) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = colors.green,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { showCurrencyDialog = false }) {
-                    Text(stringResource(R.string.action_close), color = colors.textMuted)
-                }
             }
-        )
+            Spacer(modifier = Modifier.height(4.dp))
+            com.example.ui.components.SecondaryPillButton(
+                text = stringResource(R.string.action_close),
+                onClick = { showCurrencyDialog = false }
+            )
+        }
     }
     if (confirmImport) {
         var counts by remember { mutableStateOf("") }
         androidx.compose.runtime.LaunchedEffect(Unit) { counts = guestCounts() }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmImport = false },
-            title = { Text("Import guest entries?") },
-            text = { Text("Copy this device’s guest ledger to " + prefs.signedInEmail + ". The guest copy stays on this device. No entries will be shared with contacts.\n\n" + counts) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmImport = false; onImportGuest() }) { Text("Import entries") } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmImport = false }) { Text("Cancel") } }
+        com.example.ui.components.AppConfirmDialog(
+            title = "Import guest entries?",
+            message = "Copy this device's guest ledger to ${prefs.signedInEmail}. The guest copy stays on this device. No entries will be shared with contacts." +
+                if (counts.isNotBlank()) "\n\n$counts" else "",
+            confirmText = "Import entries",
+            onConfirm = {
+                confirmImport = false
+                onImportGuest()
+            },
+            onDismiss = { confirmImport = false }
         )
     }
     val listState = rememberLazyListState()
@@ -269,8 +264,26 @@ fun SettingsScreen(
                     ),
                     color = colors.text,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = {
+                        onSelectTheme(if (colors.isDark) AppThemeMode.LIGHT else AppThemeMode.DARK)
+                    },
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.card)
+                        .border(1.dp, colors.border, CircleShape)
+                        .testTag("settings_theme_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (colors.isDark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                        contentDescription = stringResource(if (colors.isDark) R.string.switch_light else R.string.switch_dark),
+                        tint = colors.text,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
             HorizontalDivider(
                 color = colors.border,
@@ -577,53 +590,6 @@ fun SettingsScreen(
                 }
                 HorizontalDivider(color = colors.border, thickness = 1.dp)
 
-                // Theme Segmented Control (Auto / Light / Dark)
-                androidx.compose.foundation.layout.FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        val rotation by animateFloatAsState(
-                            if (colors.isDark) 180f else 0f,
-                            animationSpec = tween(if (prefs.reducedMotion) 0 else 250),
-                            label = "theme_swap"
-                        )
-                        IconButton(onClick = {
-                            onSelectTheme(if (colors.isDark) AppThemeMode.LIGHT else AppThemeMode.DARK)
-                        }) {
-                            Icon(
-                                if (colors.isDark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
-                                contentDescription = stringResource(if (colors.isDark) R.string.switch_light else R.string.switch_dark),
-                                tint = colors.text,
-                                modifier = Modifier.size(22.dp).rotate(rotation - if (colors.isDark) 180f else 0f)
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.settings_theme),
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = colors.text
-                        )
-                    }
-                    SegmentedControl(
-                        options = AppThemeMode.entries.map { it.label },
-                        selectedIndex = prefs.themeMode.ordinal,
-                        onSelect = { onSelectTheme(AppThemeMode.entries[it]) },
-                        optionTestTags = AppThemeMode.entries.map { "theme_${it.name.lowercase()}" },
-                        trackColor = colors.card,
-                        trackBorder = BorderStroke(1.dp, colors.border),
-                        indicatorColor = colors.card3,
-                        horizontalTextPadding = 4.dp,
-                        modifier = Modifier.widthIn(max = 216.dp)
-                    )
-                }
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-
                 SettingsRow(
                     icon = Icons.Outlined.QrCode2,
                     title = "UPI ID",
@@ -908,23 +874,11 @@ fun SettingsScreen(
                 HorizontalDivider(color = colors.border, thickness = 1.dp)
 
                 SettingsRow(
-                    icon = Icons.Outlined.Replay,
-                    title = "Replay digit roll animation",
-                    trailingValue = "Preview",
-                    testTag = "settings_replay_roll",
-                    onClick = onReplayDigitRoll
-                )
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-
-                SettingsRow(
-                    icon = Icons.Outlined.DeleteOutline,
-                    title = "Reset demo data",
-                    trailingValue = "Restore",
-                    titleColor = colors.red,
-                    iconTint = colors.red,
-                    showChevron = false,
-                    testTag = "settings_reset_demo",
-                    onClick = onResetDemo
+                    icon = Icons.Outlined.FolderOpen,
+                    title = stringResource(R.string.settings_import_khatabook),
+                    trailingValue = stringResource(R.string.settings_khatabook_label),
+                    testTag = "settings_import_khatabook",
+                    onClick = onImportKhatabook
                 )
                     }
                 }

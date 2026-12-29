@@ -96,8 +96,8 @@ import com.example.ui.sheets.NotificationsSheet
 import com.example.ui.sheets.PersonAvatarPickerSheet
 import com.example.ui.sheets.PersonDetailSheet
 import com.example.ui.sheets.QrScannerSheet
+import com.example.ui.sheets.KhatabookImportSheet
 import com.example.ui.sheets.RecordReturnSheet
-import com.example.ui.sheets.ResetConfirmDialog
 import com.example.ui.sheets.UpiIdSheet
 import com.example.ui.sheets.countActiveNotifications
 import com.example.ui.theme.HisabKitabTheme
@@ -133,7 +133,8 @@ class MainActivity : FragmentActivity() {
                 HisabKitabTheme(
                     themeMode = state.prefs.themeMode,
                     appLanguage = state.prefs.appLanguage,
-                    appCurrency = state.prefs.currency
+                    appCurrency = state.prefs.currency,
+                    reducedMotion = state.prefs.reducedMotion
                 ) {
                     HisabKitabApp(vm = vm, account = selected)
                 }
@@ -184,6 +185,7 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     var showAddEntry by remember { mutableStateOf(false) }
     var addEntryMode by remember { mutableStateOf(AddMode.EXPENSE) }
     var addEntryPresetPersonId by remember { mutableStateOf<String?>(null) }
+    var editingDebt by remember { mutableStateOf<com.example.data.DebtEntity?>(null) }
 
     var activePersonId by remember { mutableStateOf<String?>(null) }
     var activeGroupId by remember { mutableStateOf<String?>(null) }
@@ -212,8 +214,8 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     var showEditUserAvatar by remember { mutableStateOf(false) }
     var showPersonAvatarPicker by remember { mutableStateOf(false) }
     var showMonthStart by remember { mutableStateOf(false) }
-    var showResetConfirm by remember { mutableStateOf(false) }
     var showExportCsv by remember { mutableStateOf(false) }
+    var showKhatabookImport by remember { mutableStateOf(false) }
     var showCloudSocial by remember { mutableStateOf(false) }
     var pinSetupMode by remember { mutableStateOf<PinSetupMode?>(null) }
     var activeReminderCard by remember { mutableStateOf<ReminderSummary?>(null) }
@@ -277,7 +279,10 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
         }
     }
 
-    if (!state.isReady) return
+    if (!state.isReady) {
+        com.example.ui.components.AppLoadingSkeleton()
+        return
+    }
         if (state.isReady && state.prefs.appLockEnabled && !isUnlocked && state.prefs.appLockPinHash.isNotBlank()) {
             AppLockScreen(
                 pinHash = state.prefs.appLockPinHash,
@@ -307,15 +312,24 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
         showAuthScreen || showProfile || pinSetupMode != null || chooseBackupProtection || reviewCurrency ||
         pendingImportBackup != null || lockedBackup != null || showPeopleQrScanner
     if (!editorOpen && (state.activeTab == MainTab.HOME || (showSettings && manualCheck > 0))) release?.let { update ->
-        androidx.compose.material3.AlertDialog(onDismissRequest = { release = null },
-            title = { androidx.compose.material3.Text("HisabKitab ${update.tag} is available") },
-            text = { androidx.compose.material3.Text("Download the signed APK from GitHub to update this installation.") },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+        com.example.ui.components.AppConfirmDialog(
+            title = "HisabKitab ${update.tag} is available",
+            message = "Download the signed APK from GitHub to update this installation.",
+            confirmText = "Download update",
+            dismissText = "Later",
+            onConfirm = {
                 release = null
-                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse(update.download))) }.onFailure { vm.showToast("No download handler available") }
-            }) { androidx.compose.material3.Text("Download update") } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { release = null }) { androidx.compose.material3.Text("Later") } })
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(update.download)
+                        )
+                    )
+                }.onFailure { vm.showToast("No download handler available") }
+            },
+            onDismiss = { release = null }
+        )
     }
     if (chooseBackupProtection) com.example.ui.components.BackupPasswordDialog(true, { chooseBackupProtection = false }) { key ->
         chooseBackupProtection = false
@@ -397,8 +411,10 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                         onExtraPrincipal = vm::payExtraPrincipal,
                         onSkipSub = vm::skipRenewal, onReverseSub = vm::reverseRenewal, onReverseEmi = vm::reverseEmi,
                         onToggleSubPaused = vm::toggleSubscriptionPaused,
+                        onUpdateSub = vm::updateSubscription,
                         onDeleteSub = vm::deleteSubscription,
                         onMarkEmiPaid = vm::markEmiPaid,
+                        onUpdateLoan = vm::updateLoan,
                         onDeleteLoan = vm::deleteLoan
                     )
 
@@ -426,7 +442,9 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                     MainTab.SPENDING -> SpendingScreen(
                         state = state,
                         onPrevMonth = { vm.shiftMonth(-1) },
-                        onNextMonth = { vm.shiftMonth(1) }
+                        onNextMonth = { vm.shiftMonth(1) },
+                        onUpdateExpense = vm::updateExpense,
+                        onDeleteExpense = vm::deleteExpense
                     )
                 }
             }
@@ -480,6 +498,9 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                 onImportBackup = {
                     importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                 },
+                onImportKhatabook = {
+                    showKhatabookImport = true
+                },
                 onSelectMonthStart = { showMonthStart = true },
                 onSelectTheme = vm::setThemeMode,
                 onOpenUpiId = {
@@ -496,11 +517,6 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                 onToggleBiometric = vm::setAppLockBiometric,
                 onChangePin = { pinSetupMode = PinSetupMode.CHANGE },
                 biometricAvailable = biometricSupported,
-                onReplayDigitRoll = {
-                    showSettings = false
-                    vm.replayDigitRoll()
-                },
-                onResetDemo = { showResetConfirm = true },
                 onOpenAuth = {
                     vm.clearAuthError()
                     showAuthScreen = true
@@ -614,12 +630,22 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                             peer.userId in listOf(it.payerUserId, it.receiverUserId)
                     }.sumOf { if (it.iAmPayer) it.amountMinor else -it.amountMinor }
                 }
+                val sharedRemoteIds = remember(cloudSocialState.sharedDebts, cloudSocialState.sharedSettlements) {
+                    cloudSocialState.sharedDebts.map { it.id }.toSet() +
+                        cloudSocialState.sharedSettlements.map { it.id }.toSet()
+                }
+                val sharedLocalIds = remember(account, state.debts, sharedRemoteIds) {
+                    if (account.isBlank() || sharedRemoteIds.isEmpty()) emptySet()
+                    else state.debts.filter { com.example.data.sharedEntryId(account, it.id) in sharedRemoteIds }
+                        .map { it.id }.toSet()
+                }
                 PersonDetailSheet(
                     person = person,
                     connections = cloudSocialState.connections, agreedMinor = agreed,
                     linked = connection != null, onLink = { vm.linkContact(person, it) },
                     onShare = { entry -> connection?.let { vm.shareEntry(entry, it) } },
                     debts = state.debts,
+                    sharedEntryIds = sharedLocalIds,
                     hideAmounts = state.prefs.hideAmounts,
                     onClose = { activePersonId = null },
                     onAvatarClick = { showPersonAvatarPicker = true },
@@ -628,9 +654,18 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                         activePersonId = null
                     },
                     onVerifyDebt = vm::verifyDebt,
+                    onEditDebt = { debt ->
+                        editingDebt = debt
+                        addEntryPresetPersonId = debt.personId
+                        showAddEntry = true
+                    },
                     onDeleteDebt = vm::deleteDebt,
+                    onGuardedEditMessage = {
+                        vm.showToast(context.getString(R.string.person_entry_shared_guard))
+                    },
                     onRecordReturn = { showRecordReturn = true },
                     onAddEntry = {
+                        editingDebt = null
                         addEntryMode = AddMode.THEY_OWE
                         addEntryPresetPersonId = person.id
                         showAddEntry = true
@@ -729,14 +764,19 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                 people = state.people,
                 initialMode = addEntryMode,
                 presetPersonId = addEntryPresetPersonId,
-                onClose = { showAddEntry = false },
+                editingDebt = editingDebt,
+                onClose = {
+                    showAddEntry = false
+                    editingDebt = null
+                },
                 onAddNewPersonInline = {
                     newPersonInitVerified = false
                     newPersonInitPublicId = ""
                     showNewPerson = true
                 },
                 onSaveExpense = vm::saveExpense,
-                onSaveDebt = vm::saveDebt
+                onSaveDebt = vm::saveDebt,
+                onUpdateDebt = vm::updateDebt
             )
         }
 
@@ -766,26 +806,33 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
             )
         }
         if (choosePersonMode) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { choosePersonMode = false },
-                title = { androidx.compose.material3.Text("Add a person") },
-                text = { androidx.compose.material3.Text("Quick add connects by QR, HK-ID, or email. Manual add saves a local contact.") },
-                confirmButton = { androidx.compose.material3.TextButton(onClick = {
-                    choosePersonMode = false
-                    if (state.prefs.signedInEmail.isBlank()) showAuthScreen = true
-                    else {
-                        newPersonInitVerified = true
+            com.example.ui.components.AppDialogCard(
+                title = "Add a person",
+                subtitle = "Quick add connects by QR, HK-ID, or email. Manual add saves a local contact.",
+                onDismiss = { choosePersonMode = false }
+            ) {
+                com.example.ui.components.PrimaryPillButton(
+                    text = if (state.prefs.signedInEmail.isBlank()) "Sign in for quick add" else "Quick add",
+                    onClick = {
+                        choosePersonMode = false
+                        if (state.prefs.signedInEmail.isBlank()) showAuthScreen = true
+                        else {
+                            newPersonInitVerified = true
+                            newPersonInitPublicId = ""
+                            showNewPerson = true
+                        }
+                    }
+                )
+                com.example.ui.components.SecondaryPillButton(
+                    text = "Manual add",
+                    onClick = {
+                        choosePersonMode = false
+                        newPersonInitVerified = false
                         newPersonInitPublicId = ""
                         showNewPerson = true
                     }
-                }) { androidx.compose.material3.Text(if (state.prefs.signedInEmail.isBlank()) "Sign in for quick add" else "Quick add") } },
-                dismissButton = { androidx.compose.material3.TextButton(onClick = {
-                    choosePersonMode = false
-                    newPersonInitVerified = false
-                    newPersonInitPublicId = ""
-                    showNewPerson = true
-                }) { androidx.compose.material3.Text("Manual add") } }
-            )
+                )
+            }
         }
         if (showNewPerson) {
             NewPersonSheet(
@@ -880,15 +927,6 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                 onSelect = vm::setMonthStartDay
             )
         }
-        if (showResetConfirm) {
-            ResetConfirmDialog(
-                onDismiss = { showResetConfirm = false },
-                onConfirm = {
-                    showSettings = false
-                    vm.resetDemoData()
-                }
-            )
-        }
         if (showExportCsv) {
             CsvExportFilterSheet(
                 state = state,
@@ -925,6 +963,17 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                 summaryText = fullState.restorePreview(backup),
                 onDismiss = vm::cancelImportBackup,
                 onConfirm = vm::confirmImportBackup
+            )
+        }
+        if (showKhatabookImport) {
+            KhatabookImportSheet(
+                onDismiss = { showKhatabookImport = false },
+                onConfirmImport = { preview, onFinished ->
+                    vm.importKhatabook(preview) {
+                        onFinished()
+                    }
+                },
+                onNotice = vm::showToast
             )
         }
 

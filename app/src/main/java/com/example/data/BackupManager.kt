@@ -271,8 +271,8 @@ object BackupManager {
 
             val exportedAt = root.optLong("exportedAt", 0L).coerceAtLeast(0L)
             val prefsObj = root.optJSONObject("prefs")
-            val themeRaw = prefsObj?.optString("themeMode", AppThemeMode.DARK.name) ?: AppThemeMode.DARK.name
-            val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeRaw } ?: AppThemeMode.DARK
+            val themeRaw = prefsObj?.optString("themeMode", AppThemeMode.AUTO.name) ?: AppThemeMode.AUTO.name
+            val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeRaw } ?: AppThemeMode.AUTO
             val prefs = BackupPrefs(
                 username = (prefsObj?.optString("username", "You") ?: "You").trim().take(60).ifEmpty { "You" },
                 upiId = (prefsObj?.optString("upiId", "") ?: "").trim().take(120),

@@ -41,22 +41,6 @@ class HisabRepository(
         }
     }
 
-    suspend fun seedIfEmpty() {
-        // Fresh installs intentionally start empty with no pre-populated entries.
-    }
-
-    suspend fun resetDemoData() {
-        dao.clearGroupItems()
-        dao.clearGroups()
-        dao.clearLoans()
-        dao.clearSubscriptions()
-        dao.clearExpenses()
-        dao.clearDebts()
-        dao.clearPeople()
-        prefs.resetPrefs()
-        seedDemoData()
-    }
-
     suspend fun restoreBackup(backup: HisabBackup, replace: Boolean) {
         val applyTables: suspend () -> Unit = {
             if (replace) {
@@ -84,87 +68,21 @@ class HisabRepository(
         prefs.restorePrefsFromBackup(backup.prefs)
     }
 
-    private suspend fun seedDemoData() {
-        val now = System.currentTimeMillis()
-        dao.insertPeople(
-            listOf(
-                PersonEntity(
-                    id = "p_sanjay",
-                    name = "Sanjay",
-                    verified = true,
-                    profileAvatarKey = "male_03",
-                    createdAt = now - 3000
-                ),
-                PersonEntity(
-                    id = "p_priya",
-                    name = "Priya",
-                    verified = false,
-                    avatarPreset = "",
-                    createdAt = now - 2000
-                ),
-                PersonEntity(
-                    id = "p_rohan",
-                    name = "Rohan",
-                    verified = true,
-                    profileAvatarKey = "male_11",
-                    createdAt = now - 1000
-                )
+    /** Inserts only new kb_p_/kb_d_ records in one transaction; existing/edited rows are untouched. */
+    suspend fun importKhatabook(preview: KhatabookImportPreview): KhatabookImportResult {
+        val db = requireNotNull(database)
+        return db.withTransaction {
+            val peopleIds = if (preview.people.isEmpty()) emptyList() else dao.insertPeopleIgnore(preview.people)
+            val debtIds = if (preview.debts.isEmpty()) emptyList() else dao.insertDebtsIgnore(preview.debts)
+            val newPeople = peopleIds.count { it != -1L }
+            val newDebts = debtIds.count { it != -1L }
+            KhatabookImportResult(
+                newPeopleCount = newPeople,
+                newDebtsCount = newDebts,
+                skippedExistingPeople = preview.people.size - newPeople,
+                skippedExistingDebts = preview.debts.size - newDebts
             )
-        )
-        dao.insertDebts(
-            listOf(
-                DebtEntity("d1", "p_sanjay", "they_owe", 5000.0, dateInCurrentMonth(4), "Trip tickets", "UPI", "confirmed", now - 3000),
-                DebtEntity("d2", "p_sanjay", "they_owe", 400.0, dateInCurrentMonth(12), "Lunch & coffee", "UPI", "pending", now - 2000),
-                DebtEntity("d3", "p_priya", "i_owe", 1200.0, dateInCurrentMonth(7), "Electricity share", "UPI", "confirmed", now - 1000)
-            )
-        )
-        dao.insertExpenses(
-            listOf(
-                ExpenseEntity("e1", 12000.0, dateInCurrentMonth(2), "rent", "Room rent", "Bank", now - 4000),
-                ExpenseEntity("e2", 1650.0, dateInCurrentMonth(6), "groceries", "Weekly groceries", "UPI", now - 3000),
-                ExpenseEntity("e3", 480.0, dateInCurrentMonth(11), "food", "Biryani night", "UPI", now - 2000),
-                ExpenseEntity("e4", 360.0, dateInCurrentMonth(15), "transport", "Auto & metro", "Cash", now - 1000)
-            )
-        )
-        dao.insertSubscriptions(
-            listOf(
-                SubscriptionEntity("s1", "Netflix", 199.0, "monthly", todayIso(5), paused = false, createdAt = now - 2000),
-                SubscriptionEntity("s2", "Jio Fiber", 599.0, "monthly", todayIso(11), paused = false, createdAt = now - 1000)
-            )
-        )
-        dao.insertLoans(
-            listOf(
-                LoanEntity("l1", "Bike loan", 80000.0, 10.5, 12, todayIso(8), paidCount = 0, createdAt = now - 1000)
-            )
-        )
-        dao.insertGroups(
-            listOf(
-                GroupEntity(
-                    id = "g_friday",
-                    name = "Friday dinners",
-                    type = "Friends",
-                    icon = "☕",
-                    membersCsv = listOf("You", "Sajan", "Vikas", "Jeetu").joinToString("||"),
-                    createdAt = now - 1000
-                )
-            )
-        )
-        dao.insertGroupItems(
-            listOf(
-                GroupItemEntity(
-                    id = "gi1",
-                    groupId = "g_friday",
-                    mode = "expense",
-                    title = "Dinner",
-                    category = "Food and drinks",
-                    amount = 555.0,
-                    paidBy = "You",
-                    splitWithCsv = listOf("You", "Sajan", "Vikas", "Jeetu").joinToString("||"),
-                    dateLabel = "Sun 27 Dec",
-                    createdAt = now - 1000
-                )
-            )
-        )
+        }
     }
 
     suspend fun linkContact(person: String, publicId: String) = dao.linkContact(person, publicId) == 1

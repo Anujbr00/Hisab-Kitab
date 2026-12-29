@@ -29,6 +29,9 @@ interface HisabDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun mergePeople(people: List<PersonEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPeopleIgnore(people: List<PersonEntity>): List<Long>
+
     @Query("UPDATE people SET avatarPreset = :preset, avatarPhotoPath = :photoPath WHERE id = :id")
     suspend fun updatePersonAvatar(id: String, preset: String, photoPath: String)
 
@@ -50,6 +53,9 @@ interface HisabDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun mergeDebts(debts: List<DebtEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDebtsIgnore(debts: List<DebtEntity>): List<Long>
 
     @Query("UPDATE debts SET verifiedStatus = :status WHERE id = :id")
     suspend fun updateDebtStatus(id: String, status: String)

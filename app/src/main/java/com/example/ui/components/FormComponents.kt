@@ -114,6 +114,7 @@ fun HisabLabeledField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    errorText: String? = null,
     onFocusChanged: ((FocusState) -> Unit)? = null
 ) {
     val colors = HisabTheme.colors
@@ -122,7 +123,7 @@ fun HisabLabeledField(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.textMuted,
+                color = if (!errorText.isNullOrBlank()) colors.red else colors.textMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = 6.dp)
@@ -138,6 +139,7 @@ fun HisabLabeledField(
             trailingIcon = trailingIcon,
             singleLine = singleLine,
             enabled = enabled,
+            isError = !errorText.isNullOrBlank(),
             visualTransformation = visualTransformation,
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
@@ -148,6 +150,14 @@ fun HisabLabeledField(
                 .then(if (onFocusChanged != null) Modifier.onFocusChanged(onFocusChanged) else Modifier)
                 .then(if (inputTestTag != null) Modifier.testTag(inputTestTag) else Modifier)
         )
+        if (!errorText.isNullOrBlank()) {
+            Text(
+                text = errorText,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                color = colors.red,
+                modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+            )
+        }
     }
 }
 

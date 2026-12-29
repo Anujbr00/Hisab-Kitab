@@ -34,6 +34,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,10 +53,10 @@ import com.example.R
 import com.example.data.BillsTab
 import com.example.data.CloudConnection
 import com.example.data.CloudInboxItem
-import com.example.data.computeEmiSchedule
 import com.example.data.daysUntilIso
 import com.example.data.formatDueLabel
 import com.example.data.formatInr
+import com.example.ui.components.SegmentedControl
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabUiState
 import com.example.viewmodel.HisabViewModel
@@ -107,7 +111,18 @@ fun NotificationsSheet(
     val colors = HisabTheme.colors
     val hide = state.prefs.hideAmounts
 
-    val items = buildList {
+    val badgeRequest = stringResource(R.string.notif_badge_request)
+    val badgeNew = stringResource(R.string.notif_badge_new)
+    val badgeOverdue = stringResource(R.string.notif_badge_overdue)
+    val badgeToday = stringResource(R.string.notif_badge_today)
+    val badgeDueSoon = stringResource(R.string.notif_badge_due_soon)
+    val badgeEmi = stringResource(R.string.notif_badge_emi)
+    val badgePending = stringResource(R.string.notif_badge_pending)
+    val badgeLedger = stringResource(R.string.notif_badge_ledger)
+    val badgeExpense = stringResource(R.string.notif_badge_expense)
+    val badgeGroup = stringResource(R.string.notif_badge_group)
+
+    val alertItems = buildList {
         // Incoming friend requests
         socialState.connections
             .filter { it.status == "pending" && it.direction == "incoming" }
@@ -117,7 +132,7 @@ fun NotificationsSheet(
                         id = "req_${conn.id}",
                         title = "${conn.displayName.ifBlank { conn.publicId }} wants to connect",
                         subtitle = conn.publicId.ifBlank { "Tap to accept or decline" },
-                        badge = "Request",
+                        badge = badgeRequest,
                         badgeColor = colors.blue,
                         badgeBg = colors.blueSoft,
                         icon = Icons.Outlined.PersonAddAlt,
@@ -127,23 +142,24 @@ fun NotificationsSheet(
                 )
             }
 
-        // Cloud inbox items
-        socialState.inboxItems.forEach { item: CloudInboxItem ->
-            val unread = item.state == "new"
-            add(
-                AppNotificationEntry(
-                    id = "inbox_${item.id}",
-                    title = item.title.ifBlank { "Cloud update" },
-                    subtitle = if (hide) "Private update" else item.subtitle.ifBlank { "${item.currencyCode} ${item.amountMinor / 100.0}" },
-                    badge = if (unread) "New" else item.subjectStatus.replaceFirstChar { it.uppercase() },
-                    badgeColor = if (unread) colors.blue else colors.textMuted,
-                    badgeBg = if (unread) colors.blueSoft else colors.card2,
-                    icon = Icons.Outlined.CloudDone,
-                    isUnread = unread,
-                    action = NotificationAction.OpenCloud
+        // Unread cloud inbox items (matches countActiveNotifications)
+        socialState.inboxItems
+            .filter { it.state == "new" }
+            .forEach { item: CloudInboxItem ->
+                add(
+                    AppNotificationEntry(
+                        id = "inbox_${item.id}",
+                        title = item.title.ifBlank { "Cloud update" },
+                        subtitle = if (hide) "Private update" else item.subtitle.ifBlank { "${item.currencyCode} ${item.amountMinor / 100.0}" },
+                        badge = badgeNew,
+                        badgeColor = colors.blue,
+                        badgeBg = colors.blueSoft,
+                        icon = Icons.Outlined.CloudDone,
+                        isUnread = true,
+                        action = NotificationAction.OpenCloud
+                    )
                 )
-            )
-        }
+            }
 
         // Upcoming or overdue subscriptions (within 7 days)
         state.subscriptions
@@ -160,8 +176,12 @@ fun NotificationsSheet(
                     AppNotificationEntry(
                         id = "sub_${sub.id}",
                         title = "${sub.name} · ${formatInr(sub.amount, hide)}",
-                        subtitle = "Subscription · $dueText",
-                        badge = if (days < 0) "Overdue" else if (days == 0) "Today" else "Due soon",
+                        subtitle = dueText,
+                        badge = when {
+                            days < 0 -> badgeOverdue
+                            days == 0 -> badgeToday
+                            else -> badgeDueSoon
+                        },
                         badgeColor = if (urgent) colors.red else colors.amber,
                         badgeBg = if (urgent) colors.redSoft else colors.amber.copy(alpha = 0.14f),
                         icon = Icons.Outlined.ReceiptLong,
@@ -174,8 +194,7 @@ fun NotificationsSheet(
         // Upcoming or overdue EMIs (within 7 days)
         state.loans
             .mapNotNull { loan ->
-                val row = loan.schedule()
-                    .rows.getOrNull(loan.paidCount) ?: return@mapNotNull null
+                val row = loan.schedule().rows.getOrNull(loan.paidCount) ?: return@mapNotNull null
                 val days = daysUntilIso(row.date) ?: return@mapNotNull null
                 if (days > 7) return@mapNotNull null
                 Triple(loan, row, days)
@@ -188,7 +207,11 @@ fun NotificationsSheet(
                         id = "emi_${loan.id}",
                         title = "${loan.name} EMI #${row.index} · ${formatInr(row.emi.toDouble(), hide)}",
                         subtitle = formatDueLabel(row.date),
-                        badge = if (days < 0) "Overdue" else if (days == 0) "Today" else "EMI",
+                        badge = when {
+                            days < 0 -> badgeOverdue
+                            days == 0 -> badgeToday
+                            else -> badgeEmi
+                        },
                         badgeColor = if (urgent) colors.red else colors.amber,
                         badgeBg = if (urgent) colors.redSoft else colors.amber.copy(alpha = 0.14f),
                         icon = Icons.Outlined.Schedule,
@@ -198,37 +221,108 @@ fun NotificationsSheet(
                 )
             }
 
-        // Pending unconfirmed person debts
+        // Pending unconfirmed person debts ONLY (matches countActiveNotifications)
         val personMap = state.people.associateBy { it.id }
         state.debts
+            .filter { it.verifiedStatus == "pending" }
             .forEach { debt ->
-                val person = personMap[debt.personId]
-                val pName = person?.name ?: "Someone"
+                val pName = personMap[debt.personId]?.name ?: "Someone"
                 add(
                     AppNotificationEntry(
                         id = "debt_${debt.id}",
                         title = "$pName · ${formatInr(debt.amount, hide)}",
                         subtitle = listOf(debt.date, debt.note).filter { it.isNotBlank() }.joinToString(" · "),
-                        badge = if (debt.verifiedStatus == "pending") "Pending" else "Ledger",
+                        badge = badgePending,
                         badgeColor = colors.amber,
                         badgeBg = colors.amber.copy(alpha = 0.14f),
                         icon = Icons.Outlined.NotificationsNone,
-                        isUnread = debt.verifiedStatus == "pending",
+                        isUnread = true,
                         action = NotificationAction.OpenPerson(debt.personId)
                     )
                 )
             }
-        state.expenses.forEach { expense ->
-            add(AppNotificationEntry("expense_${expense.id}", expense.note.ifBlank { "Expense" },
-                "${expense.date} · ${formatInr(expense.amount, hide)}", "Expense", colors.text,
-                colors.card2, Icons.Outlined.Schedule, false, NotificationAction.OpenSpending))
-        }
-        state.groupItems.forEach { entry ->
-            add(AppNotificationEntry("group_${entry.id}", entry.title,
-                "${entry.dateLabel} · ${formatInr(entry.amount, hide)}", "Group", colors.text,
-                colors.card2, Icons.Outlined.Schedule, false, NotificationAction.OpenGroup(entry.groupId)))
-        }
     }
+
+    val activityItems = buildList {
+        socialState.inboxItems
+            .filter { it.state != "new" }
+            .forEach { item: CloudInboxItem ->
+                add(
+                    AppNotificationEntry(
+                        id = "inbox_${item.id}",
+                        title = item.title.ifBlank { "Cloud update" },
+                        subtitle = if (hide) "Private update" else item.subtitle.ifBlank { "${item.currencyCode} ${item.amountMinor / 100.0}" },
+                        badge = item.subjectStatus.replaceFirstChar { it.uppercase() },
+                        badgeColor = colors.textMuted,
+                        badgeBg = colors.card2,
+                        icon = Icons.Outlined.CloudDone,
+                        isUnread = false,
+                        action = NotificationAction.OpenCloud
+                    )
+                )
+            }
+
+        val personMap = state.people.associateBy { it.id }
+        state.debts
+            .filter { it.verifiedStatus != "pending" }
+            .sortedByDescending { it.createdAt }
+            .take(30)
+            .forEach { debt ->
+                val pName = personMap[debt.personId]?.name ?: "Someone"
+                add(
+                    AppNotificationEntry(
+                        id = "debt_${debt.id}",
+                        title = "$pName · ${formatInr(debt.amount, hide)}",
+                        subtitle = listOf(debt.date, debt.note).filter { it.isNotBlank() }.joinToString(" · "),
+                        badge = badgeLedger,
+                        badgeColor = colors.textMuted,
+                        badgeBg = colors.card2,
+                        icon = Icons.Outlined.NotificationsNone,
+                        isUnread = false,
+                        action = NotificationAction.OpenPerson(debt.personId)
+                    )
+                )
+            }
+        state.expenses
+            .sortedByDescending { it.date }
+            .take(30)
+            .forEach { expense ->
+                add(
+                    AppNotificationEntry(
+                        id = "expense_${expense.id}",
+                        title = expense.note.ifBlank { badgeExpense },
+                        subtitle = "${expense.date} · ${formatInr(expense.amount, hide)}",
+                        badge = badgeExpense,
+                        badgeColor = colors.text,
+                        badgeBg = colors.card2,
+                        icon = Icons.Outlined.Schedule,
+                        isUnread = false,
+                        action = NotificationAction.OpenSpending
+                    )
+                )
+            }
+        state.groupItems
+            .sortedByDescending { it.createdAt }
+            .take(30)
+            .forEach { entry ->
+                add(
+                    AppNotificationEntry(
+                        id = "group_${entry.id}",
+                        title = entry.title,
+                        subtitle = "${entry.dateLabel} · ${formatInr(entry.amount, hide)}",
+                        badge = badgeGroup,
+                        badgeColor = colors.text,
+                        badgeBg = colors.card2,
+                        icon = Icons.Outlined.Schedule,
+                        isUnread = false,
+                        action = NotificationAction.OpenGroup(entry.groupId)
+                    )
+                )
+            }
+    }
+
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val items = if (selectedTab == 0) alertItems else activityItems
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -252,21 +346,35 @@ fun NotificationsSheet(
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = colors.text
                 )
-                if (items.isNotEmpty()) {
+                if (alertItems.isNotEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = colors.card2,
                         border = BorderStroke(1.dp, colors.border)
                     ) {
                         Text(
-                            text = "${items.size}",
+                            text = "${alertItems.size}",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.text,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .testTag("notifications_alert_count")
                         )
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(12.dp))
+            SegmentedControl(
+                options = listOf(
+                    "${stringResource(R.string.notifications_tab_alerts)} (${alertItems.size})",
+                    stringResource(R.string.notifications_tab_activity)
+                ),
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+                trackColor = colors.card2,
+                trackBorder = BorderStroke(1.dp, colors.border),
+                testTagPrefix = "notif_tab"
+            )
             Spacer(modifier = Modifier.height(14.dp))
 
             if (items.isEmpty()) {
@@ -293,12 +401,18 @@ fun NotificationsSheet(
                         )
                     }
                     Text(
-                        text = stringResource(R.string.notifications_empty_title),
+                        text = stringResource(
+                            if (selectedTab == 0) R.string.notifications_empty_title
+                            else R.string.notifications_activity_empty_title
+                        ),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.text
                     )
                     Text(
-                        text = stringResource(R.string.notifications_empty_hint),
+                        text = stringResource(
+                            if (selectedTab == 0) R.string.notifications_empty_hint
+                            else R.string.notifications_activity_empty_hint
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textMuted,
                         textAlign = TextAlign.Center
@@ -308,7 +422,7 @@ fun NotificationsSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 460.dp)
+                        .heightIn(max = 440.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     items.forEachIndexed { idx, entry ->

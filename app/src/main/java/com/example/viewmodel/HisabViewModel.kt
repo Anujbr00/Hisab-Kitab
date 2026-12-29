@@ -73,7 +73,6 @@ data class HisabUiState(
     val groupDetailTab: GroupDetailTab = GroupDetailTab.EXPENSES,
     val viewYear: Int = Calendar.getInstance().get(Calendar.YEAR),
     val viewMonth: Int = Calendar.getInstance().get(Calendar.MONTH),
-    val rollTrigger: Int = 0,
     val isReady: Boolean = false,
     val outgoingCashPayments: List<DebtEntity> = emptyList()
 )
@@ -95,8 +94,7 @@ private data class NavBundle(
     val peopleFilter: PeopleFilter,
     val groupDetailTab: GroupDetailTab,
     val viewYear: Int,
-    val viewMonth: Int,
-    val rollTrigger: Int
+    val viewMonth: Int
 )
 
 class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
@@ -108,7 +106,6 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     private val _groupDetailTab = MutableStateFlow(GroupDetailTab.EXPENSES)
     private val _viewYear = MutableStateFlow(now.get(Calendar.YEAR))
     private val _viewMonth = MutableStateFlow(now.get(Calendar.MONTH))
-    private val _rollTrigger = MutableStateFlow(0)
 
     private val _toast = MutableStateFlow<ToastMessage?>(null)
     val toast: StateFlow<ToastMessage?> = _toast.asStateFlow()
@@ -150,16 +147,15 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         combine(_activeTab, _billsTab, _peopleFilter, _groupDetailTab) { t, bt, pf, gdt ->
             arrayOf(t, bt, pf, gdt)
         },
-        combine(_viewYear, _viewMonth, _rollTrigger) { y, m, rt -> Triple(y, m, rt) }
-    ) { arr, ymr ->
+        combine(_viewYear, _viewMonth) { y, m -> y to m }
+    ) { arr, ym ->
         NavBundle(
             activeTab = arr[0] as MainTab,
             billsTab = arr[1] as BillsTab,
             peopleFilter = arr[2] as PeopleFilter,
             groupDetailTab = arr[3] as GroupDetailTab,
-            viewYear = ymr.first,
-            viewMonth = ymr.second,
-            rollTrigger = ymr.third
+            viewYear = ym.first,
+            viewMonth = ym.second
         )
     }
 
@@ -179,7 +175,6 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             groupDetailTab = nav.groupDetailTab,
             viewYear = nav.viewYear,
             viewMonth = nav.viewMonth,
-            rollTrigger = nav.rollTrigger,
             isReady = true
         )
     }.stateIn(
@@ -512,7 +507,6 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             }
         }
         viewModelScope.launch {
-            repo.seedIfEmpty()
             repo.refreshSession()
             if (repo.ledgerSync != null) {
                 while (true) {
@@ -546,11 +540,6 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         cal.add(Calendar.MONTH, delta)
         _viewYear.value = cal.get(Calendar.YEAR)
         _viewMonth.value = cal.get(Calendar.MONTH)
-    }
-
-    fun replayDigitRoll() {
-        _activeTab.value = MainTab.HOME
-        _rollTrigger.update { it + 1 }
     }
 
     // Preferences
@@ -704,6 +693,14 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             }
         }
 
+    fun updateExpense(expense: ExpenseEntity) = viewModelScope.launch {
+        val old = uiState.value.expenses.find { it.id == expense.id }
+        repo.addExpense(expense)
+        showToast("Expense updated") {
+            if (old != null) repo.addExpense(old)
+        }
+    }
+
     fun deleteExpense(id: String) = viewModelScope.launch {
         val old = uiState.value.expenses.find { it.id == id } ?: return@launch
         repo.deleteExpense(id)
@@ -747,10 +744,23 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         showToast("Verified! Home balance updated.")
     }
 
+    fun updateDebt(updated: DebtEntity) = viewModelScope.launch {
+        val old = uiState.value.debts.find { it.id == updated.id }
+        repo.addDebt(updated)
+        showToast("Entry updated") {
+            if (old != null) repo.addDebt(old)
+        }
+        syncLedger()
+    }
+
     fun deleteDebt(debtId: String) = viewModelScope.launch {
         val old = uiState.value.debts.find { it.id == debtId } ?: return@launch
         repo.deleteDebt(debtId)
-        showToast("Entry removed") { repo.addDebt(old) }
+        showToast("Entry removed") {
+            repo.addDebt(old)
+            syncLedger()
+        }
+        syncLedger()
     }
 
     // People
@@ -906,6 +916,11 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         showToast(if (!sub.paused) "${sub.name} paused" else "${sub.name} resumed")
     }
 
+    fun updateSubscription(sub: SubscriptionEntity) = viewModelScope.launch {
+        repo.updateSubscription(sub)
+        showToast("Subscription updated")
+    }
+
     fun deleteSubscription(id: String) = viewModelScope.launch {
         repo.deleteSubscription(id)
         showToast("Subscription deleted")
@@ -954,6 +969,11 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         if (repo.payInstallment(loan, updated, expense)) {
             showToast("Recorded payment on EMI #${next.index}") { repo.reverseInstallment(updated, loan, expense.id) }
         }
+    }
+
+    fun updateLoan(loan: LoanEntity) = viewModelScope.launch {
+        repo.updateLoan(loan)
+        showToast("EMI loan updated")
     }
 
     fun deleteLoan(id: String) = viewModelScope.launch {
@@ -1058,11 +1078,6 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         )
     }
 
-    fun resetDemoData() = viewModelScope.launch {
-        repo.resetDemoData()
-        showToast("Demo data restored")
-    }
-
     // JSON Backup Export & Import
     fun exportBackupToUri(contentResolver: ContentResolver, uri: Uri, password: String?) {
         val snapshot = uiState.value
@@ -1129,6 +1144,28 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             when (val result = withContext(Dispatchers.Default) { BackupManager.parse(raw) }) {
                 is BackupParseResult.Success -> _pendingImportBackup.value = result.backup
                 is BackupParseResult.Error -> showToast(result.message)
+            }
+        }
+    }
+
+    fun importKhatabook(
+        preview: com.example.data.KhatabookImportPreview,
+        onComplete: (com.example.data.KhatabookImportResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repo.importKhatabook(preview)
+            }.onSuccess { result ->
+                val message = if (result.newPeopleCount == 0 && result.newDebtsCount == 0) {
+                    "Already up to date — no new Khatabook entries"
+                } else {
+                    "Imported ${result.newPeopleCount} people, ${result.newDebtsCount} entries"
+                }
+                showToast(message)
+                syncLedger()
+                onComplete(result)
+            }.onFailure {
+                showToast("Could not import Khatabook data")
             }
         }
     }

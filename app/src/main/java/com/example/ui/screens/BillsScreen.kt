@@ -1,12 +1,19 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
+)
 
 package com.example.ui.screens
 
 import com.example.R
 import com.example.data.principalRemaining
 import com.example.data.schedule
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,14 +78,48 @@ fun BillsScreen(
     onReverseEmi: (LoanEntity, com.example.data.ExpenseEntity) -> Unit,
     onMarkSubPaid: (SubscriptionEntity) -> Unit,
     onToggleSubPaused: (SubscriptionEntity) -> Unit,
+    onUpdateSub: (SubscriptionEntity) -> Unit = {},
     onDeleteSub: (String) -> Unit,
     onMarkEmiPaid: (LoanEntity, Double) -> Unit,
+    onUpdateLoan: (LoanEntity) -> Unit = {},
     onDeleteLoan: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = HisabTheme.colors
+    val haptics = LocalHapticFeedback.current
     val hide = state.prefs.hideAmounts
     val isSubs = state.billsTab == BillsTab.SUBS
+    var editingSub by remember { mutableStateOf<SubscriptionEntity?>(null) }
+    var editingLoan by remember { mutableStateOf<LoanEntity?>(null) }
+
+    editingSub?.let { sub ->
+        com.example.ui.sheets.EditSubscriptionSheet(
+            sub = sub,
+            onDismiss = { editingSub = null },
+            onSave = { updated ->
+                onUpdateSub(updated)
+                editingSub = null
+            },
+            onDelete = { id ->
+                onDeleteSub(id)
+                editingSub = null
+            }
+        )
+    }
+    editingLoan?.let { loan ->
+        com.example.ui.sheets.EditLoanSheet(
+            loan = loan,
+            onDismiss = { editingLoan = null },
+            onSave = { updated ->
+                onUpdateLoan(updated)
+                editingLoan = null
+            },
+            onDelete = { id ->
+                onDeleteLoan(id)
+                editingLoan = null
+            }
+        )
+    }
 
     LazyColumn(
         modifier = modifier
@@ -165,8 +207,28 @@ fun BillsScreen(
                     }
                 }
             } else {
+                item {
+                    Text(
+                        text = "Hold any subscription to edit",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
                 items(state.subscriptions, key = { it.id }) { sub ->
-                    HisabCard(padding = 16.dp, cornerRadius = 20.dp) {
+                    HisabCard(
+                        padding = 16.dp,
+                        cornerRadius = 20.dp,
+                        modifier = Modifier
+                            .testTag("sub_card_${sub.id}")
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    editingSub = sub
+                                }
+                            )
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -180,8 +242,9 @@ fun BillsScreen(
                                     color = if (sub.paused) colors.textMuted else colors.text
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
+                                val platformLocale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
                                 Text(
-                                    text = "${sub.cycle.replaceFirstChar { it.titlecase(Locale.getDefault()) }} · Due ${formatDisplayDate(sub.nextDue)}",
+                                    text = "${sub.cycle.replaceFirstChar { it.titlecase(platformLocale) }} · Due ${formatDisplayDate(sub.nextDue)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.textMuted
                                 )
@@ -198,34 +261,59 @@ fun BillsScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         val recentPayment = state.expenses.filter { it.id.startsWith("sub_${sub.id}_") }
                             .maxByOrNull { it.id.substringAfterLast('_') }
-                        Row {
-                            androidx.compose.material3.TextButton(onClick = { onSkipSub(sub) }) { Text("Skip this renewal") }
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ActionPill(
+                                label = stringResource(R.string.bills_skip_renewal),
+                                bg = colors.card,
+                                fg = colors.textMuted,
+                                border = BorderStroke(1.dp, colors.border),
+                                testTag = "skip_sub_${sub.id}",
+                                onClick = { onSkipSub(sub) }
+                            )
                             if (recentPayment != null && com.example.data.nextRenewal(sub, recentPayment.id.substringAfterLast('_')) == sub.nextDue) {
-                                androidx.compose.material3.TextButton(onClick = { onReverseSub(sub, recentPayment.id) }) { Text("Reverse payment") }
+                                ActionPill(
+                                    label = stringResource(R.string.bills_reverse_payment),
+                                    bg = colors.card,
+                                    fg = colors.textMuted,
+                                    border = BorderStroke(1.dp, colors.border),
+                                    testTag = "reverse_sub_${sub.id}",
+                                    onClick = { onReverseSub(sub, recentPayment.id) }
+                                )
                             }
                         }
-                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ActionPill(
-                                label = "Mark paid",
-                                bg = colors.primaryButtonBg,
-                                fg = colors.primaryButtonFg,
-                                testTag = "pay_sub_${sub.id}",
-                                onClick = { onMarkSubPaid(sub) }
-                            )
-                            ActionPill(
-                                label = if (sub.paused) "Resume" else "Pause",
-                                bg = colors.card2,
-                                fg = colors.text,
-                                testTag = "pause_sub_${sub.id}",
-                                onClick = { onToggleSubPaused(sub) }
-                            )
-                            ActionPill(
-                                label = "Delete",
-                                bg = colors.redSoft,
-                                fg = colors.red,
-                                testTag = "del_sub_${sub.id}",
-                                onClick = { onDeleteSub(sub.id) }
-                            )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val largeCompact = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f && maxWidth < 300.dp
+                            androidx.compose.foundation.layout.FlowRow(
+                                maxItemsInEachRow = if (largeCompact) 2 else Int.MAX_VALUE,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ActionPill(
+                                    label = "Mark paid",
+                                    bg = colors.primaryButtonBg,
+                                    fg = colors.primaryButtonFg,
+                                    testTag = "pay_sub_${sub.id}",
+                                    onClick = { onMarkSubPaid(sub) }
+                                )
+                                ActionPill(
+                                    label = if (sub.paused) "Resume" else "Pause",
+                                    bg = colors.card2,
+                                    fg = colors.text,
+                                    testTag = "pause_sub_${sub.id}",
+                                    onClick = { onToggleSubPaused(sub) }
+                                )
+                                ActionPill(
+                                    label = "Delete",
+                                    bg = colors.redSoft,
+                                    fg = colors.red,
+                                    testTag = "del_sub_${sub.id}",
+                                    onClick = { onDeleteSub(sub.id) }
+                                )
+                            }
                         }
                     }
                 }
@@ -271,29 +359,18 @@ fun BillsScreen(
                     }
                 }
             } else {
+                item {
+                    Text(
+                        text = "Hold any loan to edit",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
                 items(state.loans, key = { it.id }) { loan ->
                     val schedule = loan.schedule()
                     val nextRow = schedule.rows.getOrNull(loan.paidCount)
                     val remaining = (nextRow?.emi ?: 0.0) - loan.installmentPaid
-                    var payment by remember(loan) { mutableStateOf<String?>(null) }
-                    payment?.let { input ->
-                        val amount = input.toDoubleOrNull()
-                        androidx.compose.material3.AlertDialog(
-                            onDismissRequest = { payment = null },
-                            title = { Text("Record installment payment") },
-                            text = {
-                                androidx.compose.material3.OutlinedTextField(value = input,
-                                    onValueChange = { if (it.matches(Regex("[0-9]{0,12}(\\.[0-9]{0,2})?"))) payment = it },
-                                    label = { Text("Amount paid (remaining ${formatInr(remaining, hide)})") },
-                                    singleLine = true)
-                            },
-                            confirmButton = {
-                                androidx.compose.material3.TextButton(enabled = amount != null && amount > 0 && amount <= remaining,
-                                    onClick = { amount?.let { onMarkEmiPaid(loan, it) }; payment = null }) { Text("Record") }
-                            },
-                            dismissButton = { androidx.compose.material3.TextButton(onClick = { payment = null }) { Text("Cancel") } }
-                        )
-                    }
                     var editingSchedule by remember(loan) { mutableStateOf(false) }
                     if (editingSchedule) com.example.ui.sheets.LenderScheduleDialog(loan, { editingSchedule = false }, onExtraPrincipal)
                     val targetProgress = (loan.paidCount.toFloat() / loan.tenure.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -305,7 +382,19 @@ fun BillsScreen(
                     )
 
                     StaggeredEntrance(index = 1, triggerKey = state.billsTab) {
-                        HisabCard(padding = 16.dp, cornerRadius = 20.dp) {
+                        HisabCard(
+                            padding = 16.dp,
+                            cornerRadius = 20.dp,
+                            modifier = Modifier
+                                .testTag("loan_card_${loan.id}")
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        editingLoan = loan
+                                    }
+                                )
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -344,22 +433,47 @@ fun BillsScreen(
                                 color = colors.blue,
                                 trackColor = colors.card3
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            if (nextRow != null) androidx.compose.material3.TextButton(onClick = { editingSchedule = true }) {
-                                Text("Extra principal payment")
-                            }
                             val latest = com.example.data.latestInstallmentPayment(loan, state.expenses)
-                            if (latest != null) androidx.compose.material3.TextButton(onClick = { onReverseEmi(loan, latest) }) {
-                                Text("Reverse latest payment")
+                            if (nextRow != null || latest != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                androidx.compose.foundation.layout.FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (nextRow != null) {
+                                        ActionPill(
+                                            label = "Extra principal payment",
+                                            bg = colors.card,
+                                            fg = colors.textMuted,
+                                            border = BorderStroke(1.dp, colors.border),
+                                            testTag = "extra_emi_${loan.id}",
+                                            onClick = { editingSchedule = true }
+                                        )
+                                    }
+                                    if (latest != null) {
+                                        ActionPill(
+                                            label = "Reverse latest payment",
+                                            bg = colors.card,
+                                            fg = colors.textMuted,
+                                            border = BorderStroke(1.dp, colors.border),
+                                            testTag = "reverse_emi_${loan.id}",
+                                            onClick = { onReverseEmi(loan, latest) }
+                                        )
+                                    }
+                                }
                             }
-                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 if (nextRow != null) {
                                     ActionPill(
                                         label = "Mark EMI #${nextRow.index} paid",
                                         bg = colors.primaryButtonBg,
                                         fg = colors.primaryButtonFg,
                                         testTag = "pay_emi_${loan.id}",
-                                        onClick = { payment = java.math.BigDecimal.valueOf(remaining).stripTrailingZeros().toPlainString() }
+                                        onClick = { onMarkEmiPaid(loan, remaining) }
                                     )
                                 }
                                 ActionPill(
@@ -384,11 +498,13 @@ private fun ActionPill(
     bg: androidx.compose.ui.graphics.Color,
     fg: androidx.compose.ui.graphics.Color,
     testTag: String,
+    border: BorderStroke? = null,
     onClick: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = bg,
+        border = border,
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(999.dp))

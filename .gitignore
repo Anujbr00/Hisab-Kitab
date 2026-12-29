@@ -17,3 +17,10 @@ local.properties
 .env
 debug.keystore
 .android-preview/
+local_demo/
+*.demo.db
+hisab_demo.db*
+
+# AI Studio files & uploaded attachments
+.aistudio/
+public/assets/aistudio/

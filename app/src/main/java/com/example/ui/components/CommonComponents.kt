@@ -147,7 +147,6 @@ fun RollingCurrencyText(
     hideAmounts: Boolean,
     reducedMotion: Boolean,
     isDebtRed: Boolean,
-    rollTrigger: Int = 0,
     fontSize: TextUnit = 48.sp,
     modifier: Modifier = Modifier
 ) {
@@ -178,7 +177,7 @@ fun RollingCurrencyText(
             display.forEachIndexed { idx, ch ->
                 if (ch.isDigit()) {
                     AnimatedContent(
-                        targetState = Pair(ch, rollTrigger),
+                        targetState = ch,
                         transitionSpec = {
                             (slideInVertically(
                                 animationSpec = tween(
@@ -193,7 +192,7 @@ fun RollingCurrencyText(
                                 )
                         },
                         label = "odometer_$idx"
-                    ) { (digit, _) ->
+                    ) { digit ->
                         Text(
                             text = digit.toString(),
                             style = MaterialTheme.typography.displayLarge.copy(

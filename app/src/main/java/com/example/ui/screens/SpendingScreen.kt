@@ -1,9 +1,14 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,9 +65,12 @@ fun SpendingScreen(
     state: HisabUiState,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onUpdateExpense: (ExpenseEntity) -> Unit = {},
+    onDeleteExpense: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisabTheme.colors
+    val haptics = LocalHapticFeedback.current
     val reducedMotion = LocalReducedMotion.current
     val hide = state.prefs.hideAmounts
     val prefix = monthPrefix(state.viewYear, state.viewMonth)
@@ -72,6 +80,22 @@ fun SpendingScreen(
     val total = report.spending
     val cashPaid = report.cashPaid
     var selectedCategoryId by remember(start) { mutableStateOf<String?>(null) }
+    var editingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+
+    editingExpense?.let { exp ->
+        com.example.ui.sheets.EditExpenseSheet(
+            expense = exp,
+            onDismiss = { editingExpense = null },
+            onSave = { updated ->
+                onUpdateExpense(updated)
+                editingExpense = null
+            },
+            onDelete = { id ->
+                onDeleteExpense(id)
+                editingExpense = null
+            }
+        )
+    }
     val weeklyTotals = MutableList(4) { 0.0 }
     monthExpenses.forEach { e ->
         val elapsed = (((isoToUtcMillis(e.date) ?: return@forEach) - (isoToUtcMillis(start) ?: return@forEach)) / 86400000).toInt()
@@ -81,7 +105,24 @@ fun SpendingScreen(
     val byCat = monthExpenses
         .groupBy { it.categoryId }
         .map { (catId, list) -> categoryById(catId) to list.sumOf { it.amount } }
+        .filter { it.second > 0.0 }
         .sortedByDescending { it.second }
+    val excludedCardPayments = state.expenses
+        .filter { it.categoryId == "card_payment" && it.date >= report.start && it.date < report.end }
+        .sumOf { it.amount }
+    val roundedPcts = remember(byCat, total) {
+        if (total <= 0.0 || byCat.isEmpty()) List(byCat.size) { 0 }
+        else {
+            val raw = byCat.map { (it.second / total) * 100.0 }
+            val floors = raw.map { kotlin.math.floor(it).toInt() }.toMutableList()
+            var rem = (100 - floors.sum()).coerceAtLeast(0)
+            raw.indices
+                .sortedByDescending { raw[it] - floors[it] }
+                .take(rem)
+                .forEach { floors[it] += 1 }
+            floors
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -97,7 +138,7 @@ fun SpendingScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Spent in ${monthLabel(state.viewMonth)}",
+                    text = stringResource(R.string.spending_spent_in, monthLabel(state.viewMonth)),
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                     color = colors.textMuted
                 )
@@ -134,7 +175,11 @@ fun SpendingScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Cash paid ${formatInr(cashPaid, hide)} · From ${formatDisplayDate(start)}",
+                text = stringResource(
+                    R.string.spending_cash_paid_from,
+                    formatInr(cashPaid, hide),
+                    formatDisplayDate(start)
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textMuted
             )
@@ -142,27 +187,30 @@ fun SpendingScreen(
 
         item {
             StaggeredEntrance(index = 1, triggerKey = prefix) {
-                HisabCard {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Monthly trend",
+                        text = stringResource(R.string.spending_monthly_trend),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.text
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    if (!hide) WeeklyTrendChart(weeklyTotals = weeklyTotals, animationKey = prefix)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (!hide) {
+                        WeeklyTrendChart(weeklyTotals = weeklyTotals, animationKey = prefix)
+                    }
                 }
             }
         }
 
         item {
             StaggeredEntrance(index = 2, triggerKey = prefix) {
-                HisabCard(modifier = Modifier.testTag("spending_category_breakdown_card")) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "By category",
+                        text = stringResource(R.string.spending_by_category),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.text
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HisabCard(modifier = Modifier.testTag("spending_category_breakdown_card")) {
                     CategoryDonutChart(
                         items = byCat,
                         total = total,
@@ -177,7 +225,7 @@ fun SpendingScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                         byCat.forEachIndexed { idx, (cat, amt) ->
                             val fraction = if (total > 0) (amt / total).toFloat().coerceIn(0f, 1f) else 0f
-                            val pct = (fraction * 100f).toInt()
+                            val pct = roundedPcts.getOrElse(idx) { 0 }
                             val isSelected = selectedCategoryId == cat.id
                             val rowBg by animateColorAsState(
                                 targetValue = if (isSelected) colors.card2 else Color.Transparent,
@@ -220,7 +268,7 @@ fun SpendingScreen(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth(fraction.coerceAtLeast(0.02f))
+                                                .fillMaxWidth(fraction.coerceIn(0f, 1f))
                                                 .fillMaxHeight()
                                                 .clip(RoundedCornerShape(999.dp))
                                                 .background(cat.color)
@@ -246,6 +294,97 @@ fun SpendingScreen(
                                 }
                             }
                             if (idx < byCat.lastIndex) {
+                                HorizontalDivider(color = colors.border, thickness = 1.dp)
+                            }
+                        }
+                    }
+                    if (excludedCardPayments > 0.0) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.spending_card_excluded,
+                                formatInr(excludedCardPayments, hide)
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
+                        )
+                    }
+                }
+                }
+            }
+        }
+
+        val visibleTransactions = monthExpenses
+            .filter { selectedCategoryId == null || it.categoryId == selectedCategoryId }
+            .sortedWith(compareByDescending<ExpenseEntity> { it.date }.thenByDescending { it.id })
+        if (visibleTransactions.isNotEmpty()) {
+            item {
+                StaggeredEntrance(index = 3, triggerKey = prefix) {
+                    HisabCard(modifier = Modifier.testTag("spending_transactions_card")) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Transactions",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.text
+                            )
+                            Text(
+                                text = "Hold to edit",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        visibleTransactions.forEachIndexed { idx, exp ->
+                            val cat = categoryById(exp.categoryId)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .testTag("expense_row_${exp.id}")
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            editingExpense = exp
+                                        }
+                                    )
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CategoryIconBadge(
+                                    category = cat,
+                                    size = 38.dp,
+                                    iconSize = 19.dp
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = exp.note.ifBlank { cat.name },
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.text,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "${cat.name} · ${formatDisplayDate(exp.date)} · ${exp.method}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textMuted,
+                                        maxLines = 1
+                                    )
+                                }
+                                Text(
+                                    text = formatInr(exp.amount, hide),
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = colors.text
+                                )
+                            }
+                            if (idx < visibleTransactions.lastIndex) {
                                 HorizontalDivider(color = colors.border, thickness = 1.dp)
                             }
                         }

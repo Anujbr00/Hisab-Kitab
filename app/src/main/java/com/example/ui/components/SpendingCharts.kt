@@ -113,27 +113,32 @@ fun WeeklyTrendChart(
         ) {
             Column(
                 modifier = Modifier
-                    .width(46.dp)
-                    .height(120.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .width(34.dp)
+                    .height(120.dp)
+                    .padding(end = 4.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.Start
             ) {
                 Text(
                     text = formatCompactInr(maxVal),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
-                    fontSize = 10.sp
+                    fontSize = 10.sp,
+                    maxLines = 1
                 )
                 Text(
                     text = formatCompactInr(maxVal / 2.0),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
-                    fontSize = 10.sp
+                    fontSize = 10.sp,
+                    maxLines = 1
                 )
                 Text(
                     text = "${com.example.ui.theme.LocalAppCurrency.current.symbol}0",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
-                    fontSize = 10.sp
+                    fontSize = 10.sp,
+                    maxLines = 1
                 )
             }
 
@@ -141,7 +146,7 @@ fun WeeklyTrendChart(
                 modifier = Modifier
                     .weight(1f)
                     .height(120.dp)
-                    .padding(horizontal = 4.dp)
+                    .padding(end = 2.dp)
             ) {
                 val w = size.width
                 val h = size.height
@@ -213,7 +218,7 @@ fun WeeklyTrendChart(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 46.dp, end = 4.dp),
+                .padding(start = 34.dp, end = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             labels.forEach { lbl ->
@@ -408,7 +413,7 @@ fun CategoryDonutChart(
             ) {
                 if (selectedEntry != null) {
                     val (cat, amt) = selectedEntry
-                    val pct = if (total > 0.0) ((amt / total) * 100.0).toInt() else 0
+                    val pct = if (total > 0.0) kotlin.math.round((amt / total) * 100.0).toInt() else 0
                     Icon(
                         imageVector = cat.icon,
                         contentDescription = null,
@@ -467,7 +472,7 @@ fun CategoryDonutChart(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             items.take(maxLegendItems).forEachIndexed { idx, (cat, amt) ->
-                val pct = ((amt / total) * 100.0).toInt()
+                val pct = if (total > 0.0) kotlin.math.round((amt / total) * 100.0).toInt() else 0
                 val isSelected = activeId == cat.id
                 val rowBg by animateColorAsState(
                     targetValue = if (isSelected) colors.card2 else Color.Transparent,

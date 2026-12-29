@@ -312,9 +312,13 @@ fun PeopleScreen(
                                     ),
                                     color = amtColor
                                 )
-                                if (stats.pending != 0.0 && !hide) {
+                                if (stats.pending != 0.0) {
                                     Text(
-                                        text = "${formatInr(stats.pending, showSign = true)} pending",
+                                        text = if (hide) {
+                                            stringResource(R.string.people_pending_hidden)
+                                        } else {
+                                            "${formatInr(stats.pending, showSign = true)} ${stringResource(R.string.people_pending_hidden)}"
+                                        },
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.SemiBold,
                                             fontFeatureSettings = "tnum"
@@ -324,9 +328,9 @@ fun PeopleScreen(
                                 } else {
                                     Text(
                                         text = when {
-                                            stats.confirmed > 0 -> "owes you"
-                                            stats.confirmed < 0 -> "you owe"
-                                            else -> "settled"
+                                            stats.confirmed > 0 -> stringResource(R.string.people_owes_you)
+                                            stats.confirmed < 0 -> stringResource(R.string.people_you_owe)
+                                            else -> stringResource(R.string.people_settled)
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.textMuted

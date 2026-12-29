@@ -2,9 +2,11 @@ package com.example.ui.sheets
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,11 +28,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,11 +45,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +64,7 @@ import com.example.data.DebtEntity
 import com.example.data.PersonEntity
 import com.example.data.computePersonStats
 import com.example.data.formatInr
+import com.example.data.minorUnits
 import com.example.ui.components.HisabCard
 import com.example.ui.components.PersonAvatar
 import com.example.ui.components.VerifiedTick
@@ -61,6 +72,7 @@ import com.example.ui.components.pressClickable
 import com.example.ui.theme.HisabTheme
 import kotlin.math.abs
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PersonDetailSheet(
     person: PersonEntity,
@@ -71,25 +83,47 @@ fun PersonDetailSheet(
     onShare: (DebtEntity) -> Unit,
     linked: Boolean,
     hideAmounts: Boolean,
+    sharedEntryIds: Set<String> = emptySet(),
     onClose: () -> Unit,
     onAvatarClick: () -> Unit,
     onDeletePerson: () -> Unit,
     onVerifyDebt: (String) -> Unit,
+    onEditDebt: (DebtEntity) -> Unit = {},
     onDeleteDebt: (String) -> Unit,
+    onGuardedEditMessage: () -> Unit = {},
     onRecordReturn: () -> Unit,
     onAddEntry: () -> Unit,
     onRemind: () -> Unit = {}
 ) {
     BackHandler(onBack = onClose)
     val colors = HisabTheme.colors
+    val haptics = LocalHapticFeedback.current
+    var menuDebtId by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteDebt by remember { mutableStateOf<DebtEntity?>(null) }
     val personDebts = debts
         .filter { it.personId == person.id }
         .sortedBy { it.date + it.id }
     val stats = computePersonStats(person.id, debts)
+    val confirmedMinor = minorUnits(stats.confirmed)
     val hasUnconfirmed = personDebts.any {
         it.verifiedStatus == "pending" && (it.dir == "they_owe" || it.dir == "i_returned")
     }
     val canRemind = stats.confirmed > 0L || hasUnconfirmed
+
+    pendingDeleteDebt?.let { target ->
+        com.example.ui.components.AppConfirmDialog(
+            title = stringResource(R.string.person_entry_delete_title),
+            message = stringResource(R.string.person_entry_delete_message),
+            confirmText = stringResource(R.string.action_delete),
+            dismissText = stringResource(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
+                pendingDeleteDebt = null
+                onDeleteDebt(target.id)
+            },
+            onDismiss = { pendingDeleteDebt = null }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -159,16 +193,43 @@ fun PersonDetailSheet(
                 }
             }
 
-            IconButton(
-                onClick = onDeletePerson,
-                modifier = Modifier.testTag("pd_delete_person")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = stringResource(R.string.action_delete),
-                    tint = colors.red
-                )
-            }
+            com.example.ui.components.HisabMenuButton(
+                icon = Icons.Filled.MoreVert,
+                contentDescription = "Person options",
+                title = person.name,
+                anchorTestTag = "pd_menu_btn",
+                items = buildList {
+                    if (!person.verified) {
+                        add(
+                            com.example.ui.components.HisabMenuItemData(
+                                label = "Edit avatar",
+                                icon = Icons.Outlined.Edit,
+                                testTag = "pd_menu_avatar",
+                                onClick = onAvatarClick
+                            )
+                        )
+                    }
+                    if (canRemind) {
+                        add(
+                            com.example.ui.components.HisabMenuItemData(
+                                label = if (person.verified) "Send reminder" else "Share reminder card",
+                                icon = Icons.Outlined.NotificationsActive,
+                                testTag = "pd_menu_remind",
+                                onClick = onRemind
+                            )
+                        )
+                    }
+                    add(
+                        com.example.ui.components.HisabMenuItemData(
+                            label = stringResource(R.string.action_delete),
+                            icon = Icons.Outlined.DeleteOutline,
+                            destructive = true,
+                            testTag = "pd_delete_person",
+                            onClick = onDeletePerson
+                        )
+                    )
+                }
+            )
         }
         HorizontalDivider(color = colors.border, thickness = 1.dp)
 
@@ -185,38 +246,70 @@ fun PersonDetailSheet(
                     com.example.ui.components.HisabDropdown("Link existing account", contacts.map { "${it.displayName} · ${it.publicId}" },
                         null, { label -> candidate = contacts.first { "${it.displayName} · ${it.publicId}" == label } })
                     candidate?.let { c ->
-                        androidx.compose.material3.AlertDialog(onDismissRequest = { candidate = null }, title = { Text("Link ${person.name}?") },
-                            text = { Text("${c.displayName} · ${c.publicId}. No entries will be shared.") },
-                            confirmButton = { androidx.compose.material3.TextButton(onClick = { onLink(c); candidate = null }) { Text("Link") } },
-                            dismissButton = { androidx.compose.material3.TextButton(onClick = { candidate = null }) { Text("Cancel") } })
+                        com.example.ui.components.AppConfirmDialog(
+                            title = "Link ${person.name}?",
+                            message = "${c.displayName} · ${c.publicId}. No entries will be shared automatically.",
+                            confirmText = "Link account",
+                            onConfirm = {
+                                onLink(c)
+                                candidate = null
+                            },
+                            onDismiss = { candidate = null }
+                        )
                     }
                 }
                 HisabCard(padding = 16.dp, cornerRadius = 20.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Recorded balance", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (stats.confirmed >= 0) formatInr(stats.confirmed, hideAmounts)
-                                else "You owe ${formatInr(abs(stats.confirmed), hideAmounts)}",
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontSize = 25.sp,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = if (stats.confirmed < 0) colors.red else colors.text
-                            )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(R.string.person_remaining_balance),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        val balColor = when {
+                            confirmedMinor > 0L -> colors.green
+                            confirmedMinor < 0L -> colors.red
+                            else -> colors.text
                         }
-                        if (stats.pending != 0.0) {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("Pending", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                        Text(
+                            text = formatInr(abs(stats.confirmed), hideAmounts),
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 25.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = balColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("pd_balance_text")
+                        )
+                        if (minorUnits(stats.pending) != 0L) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pd_pending_row"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Text(
-                                    text = "${formatInr(stats.pending, hideAmounts, showSign = true)}",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                                    color = colors.textPending
+                                    text = stringResource(R.string.home_pending),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textMuted,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = formatInr(stats.pending, hideAmounts, showSign = true),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = colors.textMuted,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("pd_pending_text")
                                 )
                             }
                         }
@@ -280,24 +373,39 @@ fun PersonDetailSheet(
                 items(personDebts, key = { it.id }) { debt ->
                     val isGave = debt.dir == "they_owe" || debt.dir == "i_returned"
                     val isPending = debt.verifiedStatus == "pending"
+                    val isGuarded = debt.id.startsWith("group/") ||
+                        debt.sharedPaymentId.isNotBlank() ||
+                        debt.id in sharedEntryIds
 
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = if (isGave) Alignment.CenterEnd else Alignment.CenterStart
                     ) {
+                        Box {
+                        val bubbleShape = RoundedCornerShape(
+                            topStart = 16.dp,
+                            topEnd = 16.dp,
+                            bottomStart = if (isGave) 16.dp else 4.dp,
+                            bottomEnd = if (isGave) 4.dp else 16.dp
+                        )
                         Surface(
-                            shape = RoundedCornerShape(
-                                topStart = 16.dp,
-                                topEnd = 16.dp,
-                                bottomStart = if (isGave) 16.dp else 4.dp,
-                                bottomEnd = if (isGave) 4.dp else 16.dp
-                            ),
+                            shape = bubbleShape,
                             color = if (isGave) colors.card else colors.card2,
                             border = BorderStroke(
                                 width = if (isPending) 1.5.dp else 1.dp,
                                 color = if (isPending) colors.textPending else colors.border
                             ),
-                            modifier = Modifier.widthIn(max = 290.dp)
+                            modifier = Modifier
+                                .widthIn(max = 290.dp)
+                                .clip(bubbleShape)
+                                .testTag("debt_entry_${debt.id}")
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        menuDebtId = debt.id
+                                    }
+                                )
                         ) {
                             Column(modifier = Modifier.padding(13.dp)) {
                                 Text(
@@ -367,6 +475,45 @@ fun PersonDetailSheet(
                                     }
                                 }
                             }
+                        }
+                        DropdownMenu(
+                            expanded = menuDebtId == debt.id,
+                            onDismissRequest = { menuDebtId = null },
+                            containerColor = colors.elevated,
+                            shape = RoundedCornerShape(16.dp),
+                            tonalElevation = 8.dp
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.person_entry_edit), color = colors.text) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = null,
+                                        tint = colors.text
+                                    )
+                                },
+                                modifier = Modifier.testTag("debt_menu_edit_${debt.id}"),
+                                onClick = {
+                                    menuDebtId = null
+                                    if (isGuarded) onGuardedEditMessage() else onEditDebt(debt)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_delete), color = colors.red) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = colors.red
+                                    )
+                                },
+                                modifier = Modifier.testTag("debt_menu_delete_${debt.id}"),
+                                onClick = {
+                                    menuDebtId = null
+                                    if (isGuarded) onGuardedEditMessage() else pendingDeleteDebt = debt
+                                }
+                            )
+                        }
                         }
                     }
                 }

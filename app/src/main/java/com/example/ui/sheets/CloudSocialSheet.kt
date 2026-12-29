@@ -364,13 +364,23 @@ fun CloudSocialSheet(
                                             IconButton(onClick = { actionsOpen = true }) {
                                                 Icon(Icons.Outlined.MoreVert, stringResource(R.string.contact_actions, conn.displayName.ifBlank { conn.publicId }))
                                             }
-                                            DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                                            DropdownMenu(
+                                                expanded = actionsOpen,
+                                                onDismissRequest = { actionsOpen = false },
+                                                containerColor = colors.elevated,
+                                                border = BorderStroke(1.dp, colors.borderStrong),
+                                                shape = RoundedCornerShape(18.dp),
+                                                shadowElevation = 12.dp
+                                            ) {
                                                 listOf(R.string.add_shared_debt to false, R.string.record_settlement to true).forEach { (label, settlement) ->
-                                                    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-                                                        actionsOpen = false
-                                                        sendIsSettlement = settlement
-                                                        sendTarget = conn
-                                                    })
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(label), color = colors.text) },
+                                                        onClick = {
+                                                            actionsOpen = false
+                                                            sendIsSettlement = settlement
+                                                            sendTarget = conn
+                                                        }
+                                                    )
                                                 }
                                             }
                                         }
@@ -443,13 +453,33 @@ fun CloudSocialSheet(
                                     }
                                     androidx.compose.material3.TextButton(onClick = { correction = "" }) { Text("Propose correction") }
                                     correction?.let { value ->
-                                        androidx.compose.material3.AlertDialog(onDismissRequest = { correction = null },
-                                            title = { Text("Propose a corrected amount") },
-                                            text = { androidx.compose.material3.OutlinedTextField(value, { correction = it },
-                                                label = { Text(debt.currencyCode) }, singleLine = true) },
-                                            confirmButton = { androidx.compose.material3.TextButton(enabled = value.matches(Regex("[0-9]{1,12}(\\.[0-9]{1,2})?")) && (value.toDoubleOrNull() ?: 0.0) > 0,
-                                                onClick = { onRespondSharedDebt(debt.id, "proposal", "amount", value); correction = null }) { Text("Propose") } },
-                                            dismissButton = { androidx.compose.material3.TextButton(onClick = { correction = null }) { Text("Cancel") } })
+                                        val validCorrection = value.matches(Regex("[0-9]{1,12}(\\.[0-9]{1,2})?")) && (value.toDoubleOrNull() ?: 0.0) > 0
+                                        com.example.ui.components.AppDialogCard(
+                                            title = "Propose a corrected amount",
+                                            subtitle = "Your contact can review and accept this updated amount.",
+                                            onDismiss = { correction = null }
+                                        ) {
+                                            com.example.ui.components.AppTextField(
+                                                value = value,
+                                                onValueChange = { correction = it },
+                                                label = "Amount (${debt.currencyCode})",
+                                                placeholder = "0",
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            com.example.ui.components.PrimaryPillButton(
+                                                text = "Propose",
+                                                enabled = validCorrection,
+                                                onClick = {
+                                                    onRespondSharedDebt(debt.id, "proposal", "amount", value)
+                                                    correction = null
+                                                }
+                                            )
+                                            com.example.ui.components.SecondaryPillButton(
+                                                text = "Cancel",
+                                                onClick = { correction = null }
+                                            )
+                                        }
                                     }
                                 }
                                 if (debt.status == "pending") {
@@ -515,15 +545,35 @@ fun CloudSocialSheet(
                                             androidx.compose.material3.TextButton(onClick = { review = true }) {
                                                 Text(if (matches.isEmpty()) "Record in my ledger" else "Review possible matching payment")
                                             }
-                                            if (review) AlertDialog(onDismissRequest = { review = false }, title = { Text("Match this payment?") },
-                                                text = { Column {
-                                                    Text("Choose a payment you already recorded, or keep this as a separate transfer.")
-                                                    matches.forEach { match -> androidx.compose.material3.TextButton(onClick = {
-                                                        onMatch(s, person, match.id); review = false
-                                                    }) { Text("${match.date} · ${match.note.ifBlank { match.id }}") } }
-                                                } },
-                                                confirmButton = { androidx.compose.material3.TextButton(onClick = { onMatch(s, person, null); review = false }) { Text("Record separately") } },
-                                                dismissButton = { androidx.compose.material3.TextButton(onClick = { review = false }) { Text("Later") } })
+                                            if (review) {
+                                                com.example.ui.components.AppDialogCard(
+                                                    title = "Match this payment?",
+                                                    subtitle = "Choose a payment you already recorded, or keep this as a separate transfer.",
+                                                    onDismiss = { review = false }
+                                                ) {
+                                                    matches.forEach { match ->
+                                                        com.example.ui.components.SecondaryPillButton(
+                                                            text = "${match.date} · ${match.note.ifBlank { match.id }}",
+                                                            onClick = {
+                                                                onMatch(s, person, match.id)
+                                                                review = false
+                                                            }
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.height(2.dp))
+                                                    com.example.ui.components.PrimaryPillButton(
+                                                        text = "Record separately",
+                                                        onClick = {
+                                                            onMatch(s, person, null)
+                                                            review = false
+                                                        }
+                                                    )
+                                                    com.example.ui.components.SecondaryPillButton(
+                                                        text = "Later",
+                                                        onClick = { review = false }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -557,57 +607,53 @@ fun CloudSocialSheet(
         var amountStr by remember { mutableStateOf("") }
         var noteStr by remember { mutableStateOf("") }
         var firstOption by remember { mutableStateOf(true) }
-        AlertDialog(
-            onDismissRequest = { sendTarget = null },
-            containerColor = colors.card,
-            title = {
-                Text(
-                    if (sendIsSettlement) "Send Settlement to ${target.displayName}" else "Send Shared Debt to ${target.displayName}",
-                    color = colors.text
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SegmentedControl(
-                        options = if (sendIsSettlement) listOf("I paid", "They paid") else listOf("They owe me", "I owe them"),
-                        selectedIndex = if (firstOption) 0 else 1,
-                        onSelect = { firstOption = it == 0 },
-                        testTagPrefix = "cloud_send_dir"
-                    )
-                    HisabLabeledField(
-                        label = "Amount (${com.example.ui.theme.LocalAppCurrency.current.symbol})",
-                        value = amountStr,
-                        onValueChange = { amountStr = it },
-                        placeholder = "500",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        inputTestTag = "cloud_send_amount"
-                    )
-                    HisabLabeledField(
-                        label = "Note (optional)",
-                        value = noteStr,
-                        onValueChange = { noteStr = it },
-                        placeholder = "Dinner split",
-                        inputTestTag = "cloud_send_note"
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val amt = amountStr.toDoubleOrNull() ?: 0.0
-                    if (amt > 0.0) {
+        val parsedAmt = amountStr.toDoubleOrNull() ?: 0.0
+        com.example.ui.components.AppDialogCard(
+            title = if (sendIsSettlement) "Send settlement" else "Send shared debt",
+            subtitle = "To ${target.displayName}",
+            onDismiss = { sendTarget = null }
+        ) {
+            SegmentedControl(
+                options = if (sendIsSettlement) listOf("I paid", "They paid") else listOf("They owe me", "I owe them"),
+                selectedIndex = if (firstOption) 0 else 1,
+                onSelect = { firstOption = it == 0 },
+                testTagPrefix = "cloud_send_dir"
+            )
+            com.example.ui.components.AppTextField(
+                value = amountStr,
+                onValueChange = { amountStr = it },
+                label = "Amount (${com.example.ui.theme.LocalAppCurrency.current.symbol})",
+                placeholder = "500",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                testTag = "cloud_send_amount"
+            )
+            com.example.ui.components.AppTextField(
+                value = noteStr,
+                onValueChange = { noteStr = it },
+                label = "Note (optional)",
+                placeholder = "Dinner split",
+                testTag = "cloud_send_note"
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            com.example.ui.components.PrimaryPillButton(
+                text = "Send",
+                enabled = parsedAmt > 0.0,
+                onClick = {
+                    if (parsedAmt > 0.0) {
                         if (sendIsSettlement) {
-                            onSendSharedSettlement(target.userId, firstOption, amt, noteStr)
+                            onSendSharedSettlement(target.userId, firstOption, parsedAmt, noteStr)
                         } else {
-                            onSendSharedDebt(target.userId, firstOption, amt, noteStr)
+                            onSendSharedDebt(target.userId, firstOption, parsedAmt, noteStr)
                         }
                         sendTarget = null
                     }
-                }) { Text("Send") }
-            },
-            dismissButton = {
-                TextButton(onClick = { sendTarget = null }) { Text("Cancel") }
-            }
-        )
+                }
+            )
+            com.example.ui.components.SecondaryPillButton(
+                text = "Cancel",
+                onClick = { sendTarget = null }
+            )
+        }
     }
 }
 

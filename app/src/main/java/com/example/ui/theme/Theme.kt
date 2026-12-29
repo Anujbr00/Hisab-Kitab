@@ -2,6 +2,9 @@ package com.example.ui.theme
 
 import android.app.Activity
 import android.content.res.Configuration
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -10,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -132,9 +136,10 @@ val LocalAppCurrency = staticCompositionLocalOf { AppCurrency.INR }
 
 @Composable
 fun HisabKitabTheme(
-    themeMode: AppThemeMode = AppThemeMode.DARK,
+    themeMode: AppThemeMode = AppThemeMode.AUTO,
     appLanguage: AppLanguage = AppLanguage.ENGLISH,
     appCurrency: AppCurrency = AppCurrency.INR,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit
 ) {
     CurrencyConfig.current = appCurrency
@@ -143,8 +148,53 @@ fun HisabKitabTheme(
         AppThemeMode.LIGHT -> false
         AppThemeMode.DARK -> true
     }
-    val customColors = if (useDark) DarkHisabColors else LightHisabColors
-    val materialScheme = if (useDark) DarkMaterialScheme else LightMaterialScheme
+    val targetColors = if (useDark) DarkHisabColors else LightHisabColors
+    val themeSpec = tween<Color>(
+        durationMillis = if (reducedMotion) 0 else 320,
+        easing = FastOutSlowInEasing
+    )
+    val bg by animateColorAsState(targetColors.bg, themeSpec, label = "t_bg")
+    val elevated by animateColorAsState(targetColors.elevated, themeSpec, label = "t_elev")
+    val card by animateColorAsState(targetColors.card, themeSpec, label = "t_card")
+    val card2 by animateColorAsState(targetColors.card2, themeSpec, label = "t_card2")
+    val card3 by animateColorAsState(targetColors.card3, themeSpec, label = "t_card3")
+    val text by animateColorAsState(targetColors.text, themeSpec, label = "t_text")
+    val textMuted by animateColorAsState(targetColors.textMuted, themeSpec, label = "t_muted")
+    val textPending by animateColorAsState(targetColors.textPending, themeSpec, label = "t_pending")
+    val border by animateColorAsState(targetColors.border, themeSpec, label = "t_border")
+    val borderStrong by animateColorAsState(targetColors.borderStrong, themeSpec, label = "t_border_s")
+    val navBg by animateColorAsState(targetColors.navBg, themeSpec, label = "t_nav")
+    val primaryBg by animateColorAsState(targetColors.primaryButtonBg, themeSpec, label = "t_pbg")
+    val primaryFg by animateColorAsState(targetColors.primaryButtonFg, themeSpec, label = "t_pfg")
+    val customColors = targetColors.copy(
+        bg = bg,
+        elevated = elevated,
+        card = card,
+        card2 = card2,
+        card3 = card3,
+        text = text,
+        textMuted = textMuted,
+        textPending = textPending,
+        border = border,
+        borderStrong = borderStrong,
+        navBg = navBg,
+        primaryButtonBg = primaryBg,
+        primaryButtonFg = primaryFg
+    )
+    val baseScheme = if (useDark) DarkMaterialScheme else LightMaterialScheme
+    val materialScheme = baseScheme.copy(
+        primary = primaryBg,
+        onPrimary = primaryFg,
+        secondary = card2,
+        onSecondary = text,
+        background = bg,
+        onBackground = text,
+        surface = card,
+        onSurface = text,
+        surfaceVariant = card2,
+        onSurfaceVariant = textMuted,
+        outline = borderStrong
+    )
 
     val baseContext = LocalContext.current
     val hostActivity = remember(baseContext) {
@@ -155,9 +205,10 @@ fun HisabKitabTheme(
         }
         ctx as? androidx.fragment.app.FragmentActivity
     }
-    val localizedContext = remember(baseContext, appLanguage) {
+    val baseConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
+    val localizedContext = remember(baseContext, baseConfiguration, appLanguage) {
         val locale = Locale.Builder().setLanguage(appLanguage.code).build()
-        val config = Configuration(baseContext.resources.configuration)
+        val config = Configuration(baseConfiguration)
         config.setLocale(locale)
         config.setLayoutDirection(locale)
         val resContext = baseContext.createConfigurationContext(config)

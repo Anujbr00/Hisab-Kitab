@@ -33,7 +33,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -77,6 +80,7 @@ import com.example.data.computeGroupNet
 import com.example.data.evalMathExpression
 import com.example.data.formatInr
 import com.example.data.hasOperator
+import com.example.data.links
 import com.example.ui.components.CalculatorKeypad
 import com.example.ui.components.HisabCard
 import com.example.ui.components.SegmentedControl
@@ -108,7 +112,6 @@ fun GroupDetailSheet(
     val colors = HisabTheme.colors
     val clipboard = LocalClipboardManager.current
     var showMembers by remember { mutableStateOf(false) }
-    if (showMembers) com.example.ui.components.GroupMembership(group, people, onSaveMembers) { showMembers = false }
     val groupItems = allItems.filter { it.groupId == group.id }
     val net = computeGroupNet(group, allItems)
     var expandedMember by remember(group.id) {
@@ -129,6 +132,7 @@ fun GroupDetailSheet(
         .filter { abs(it.value) >= 0.01 }
         .joinToString(" · ") { "${it.key} ${formatInr(abs(it.value))}" }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -165,14 +169,65 @@ fun GroupDetailSheet(
                     color = colors.textMuted
                 )
             }
-            IconButton(
-                onClick = onDeleteGroup,
-                modifier = Modifier.testTag("gd_delete_group")
+            com.example.ui.components.HisabMenuButton(
+                icon = Icons.Filled.MoreVert,
+                contentDescription = "Group options",
+                title = group.name,
+                anchorTestTag = "gd_menu_btn",
+                items = listOf(
+                    com.example.ui.components.HisabMenuItemData(
+                        label = "Manage members",
+                        icon = Icons.Outlined.Group,
+                        testTag = "gd_menu_members",
+                        onClick = { showMembers = true }
+                    ),
+                    com.example.ui.components.HisabMenuItemData(
+                        label = "Add expense",
+                        icon = Icons.Outlined.Add,
+                        testTag = "gd_menu_add_tx",
+                        onClick = onAddExpenseClick
+                    ),
+                    com.example.ui.components.HisabMenuItemData(
+                        label = "Delete group",
+                        icon = Icons.Outlined.DeleteOutline,
+                        destructive = true,
+                        testTag = "gd_delete_group",
+                        onClick = onDeleteGroup
+                    )
+                )
+            )
+        }
+        val headerLinks = group.links()
+        val headerMembers = group.members.map { m ->
+            val personMatch = people.firstOrNull {
+                it.id == headerLinks[m] || (m != "You" && it.name.equals(m, ignoreCase = true))
+            }
+            com.example.ui.components.GroupAvatarMember(name = m, person = personMatch)
+        }
+        if (headerMembers.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 4.dp)
+                    .clickable { showMembers = true },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.action_delete), tint = colors.red)
+                com.example.ui.components.AvatarGroup(
+                    members = headerMembers,
+                    avatarSize = 34.dp,
+                    overlap = 12.dp,
+                    maxVisible = 4,
+                    ringColor = colors.elevated,
+                    onClick = { showMembers = true }
+                )
+                Text(
+                    text = "Manage members",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.blue
+                )
             }
         }
-        androidx.compose.material3.TextButton(onClick = { showMembers = true }) { Text("Manage members") }
         HorizontalDivider(color = colors.border, thickness = 1.dp)
 
         LazyColumn(
@@ -480,29 +535,65 @@ fun GroupDetailSheet(
             }
         }
     }
+
+    if (showMembers) {
+        NewGroupSheet(
+            existingGroup = group,
+            people = people,
+            onClose = { showMembers = false },
+            onCreateGroup = { _, _, _, _, _ -> },
+            onUpdateGroup = { updated ->
+                onSaveMembers(updated)
+                showMembers = false
+            },
+            onDeleteGroup = {
+                showMembers = false
+                onDeleteGroup()
+            }
+        )
+    }
+    }
 }
 
 @Composable
 fun NewGroupSheet(
     onClose: () -> Unit,
-    onCreateGroup: (name: String, type: String, icon: String, members: List<String>, splitPref: String) -> Unit
+    onCreateGroup: (name: String, type: String, icon: String, members: List<String>, splitPref: String) -> Unit,
+    existingGroup: GroupEntity? = null,
+    people: List<com.example.data.PersonEntity> = emptyList(),
+    onUpdateGroup: ((GroupEntity) -> Unit)? = null,
+    onDeleteGroup: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onClose)
     val colors = HisabTheme.colors
-    var selectedType by remember { mutableStateOf("Friends") }
-    var name by remember { mutableStateOf("") }
-    var splitPref by remember { mutableStateOf("Half each") }
-    var members by remember { mutableStateOf(listOf("You", "Sajan", "Vikas")) }
-    var memberInput by remember { mutableStateOf("") }
+    val isEdit = existingGroup != null
+    val originalMembers = remember(existingGroup?.id) {
+        existingGroup?.members.orEmpty().toSet()
+    }
+    val initialInactive = remember(existingGroup?.id) {
+        existingGroup?.inactiveMembersCsv.orEmpty().split("||").filter { it.isNotBlank() }.toSet()
+    }
+    val initialLinks = remember(existingGroup?.id) {
+        runCatching {
+            val obj = if (existingGroup?.contactLinks.isNullOrBlank()) org.json.JSONObject() else org.json.JSONObject(existingGroup!!.contactLinks)
+            obj.keys().asSequence().associateWith { obj.getString(it) }
+        }.getOrDefault(emptyMap())
+    }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = colors.card,
-        unfocusedContainerColor = colors.card,
-        focusedBorderColor = colors.borderStrong,
-        unfocusedBorderColor = colors.border,
-        focusedTextColor = colors.text,
-        unfocusedTextColor = colors.text
-    )
+    var selectedType by remember(existingGroup?.id) { mutableStateOf(existingGroup?.type?.ifBlank { "Friends" } ?: "Friends") }
+    var name by remember(existingGroup?.id) { mutableStateOf(existingGroup?.name ?: "") }
+    var splitPref by remember(existingGroup?.id) { mutableStateOf(existingGroup?.splitPreference?.ifBlank { "Half each" } ?: "Half each") }
+    var members by remember(existingGroup?.id) {
+        mutableStateOf(if (existingGroup != null) existingGroup.members else listOf("You", "Sajan", "Vikas"))
+    }
+    var inactive by remember(existingGroup?.id) { mutableStateOf(initialInactive) }
+    var links by remember(existingGroup?.id) { mutableStateOf(initialLinks) }
+    var showLinks by remember { mutableStateOf(false) }
+    var memberInput by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    val activeMembers = members.filter { it !in inactive }
+    val excludedMembers = members.filter { it in inactive && it != "You" }
 
     Column(
         modifier = Modifier
@@ -519,11 +610,19 @@ fun NewGroupSheet(
         ) {
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.clip(CircleShape).background(colors.card).border(1.dp, colors.border, CircleShape)
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.card)
+                    .border(1.dp, colors.border, CircleShape)
+                    .testTag("ng_close_btn")
             ) {
                 Icon(Icons.Filled.Close, stringResource(R.string.action_close), tint = colors.text)
             }
-            Text("New group", style = MaterialTheme.typography.titleLarge, color = colors.text)
+            Text(
+                text = if (isEdit) "Edit group" else "New group",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.text
+            )
             Spacer(modifier = Modifier.size(48.dp))
         }
         HorizontalDivider(color = colors.border)
@@ -564,16 +663,12 @@ fun NewGroupSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text("Group name", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.textMuted)
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
+            com.example.ui.components.AppTextField(
                 value = name,
                 onValueChange = { name = it },
-                placeholder = { Text("Friday dinners") },
-                singleLine = true,
-                shape = RoundedCornerShape(13.dp),
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth().testTag("ng_name_input")
+                label = "Group name",
+                placeholder = "Friday dinners",
+                testTag = "ng_name_input"
             )
 
             if (selectedType == "Couple") {
@@ -614,35 +709,42 @@ fun NewGroupSheet(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                members.forEach { m ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(contentAlignment = Alignment.TopEnd) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.card2)
-                                    .border(1.5.dp, colors.borderStrong, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(m.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = colors.text)
-                            }
-                            if (m != "You") {
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.card3)
-                                        .clickable { members = members - m },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("×", fontSize = 11.sp, color = colors.text)
-                                }
+                activeMembers.forEach { m ->
+                    val isLinked = !links[m].isNullOrBlank()
+                    com.example.ui.components.MemberAvatarChip(
+                        name = m,
+                        removable = m != "You",
+                        verified = isLinked,
+                        onRemove = {
+                            if (isEdit && m in originalMembers) {
+                                inactive = inactive + m
+                            } else {
+                                members = members - m
+                                links = links - m
                             }
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(m, style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    )
+                }
+            }
+
+            if (isEdit && excludedMembers.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Excluded from new splits (tap to re-add)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    excludedMembers.forEach { m ->
+                        com.example.ui.components.MemberAvatarChip(
+                            name = m,
+                            muted = true,
+                            modifier = Modifier.clickable { inactive = inactive - m }
+                        )
                     }
                 }
             }
@@ -653,53 +755,148 @@ fun NewGroupSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
+                com.example.ui.components.AppTextField(
                     value = memberInput,
                     onValueChange = { memberInput = it },
-                    placeholder = { Text("A name, like Priya") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(13.dp),
-                    colors = fieldColors,
-                    modifier = Modifier.weight(1f)
+                    placeholder = "A name, like Priya",
+                    modifier = Modifier.weight(1f),
+                    testTag = "ng_member_input"
                 )
                 Button(
                     onClick = {
                         val trimmed = memberInput.trim()
-                        if (trimmed.isNotEmpty() && trimmed !in members) {
-                            members = members + trimmed
+                        if (trimmed.isNotEmpty()) {
+                            if (trimmed in inactive) {
+                                inactive = inactive - trimmed
+                            } else if (trimmed !in members) {
+                                members = members + trimmed
+                            }
                             memberInput = ""
                         }
                     },
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.card2, contentColor = colors.text),
-                    modifier = Modifier.height(50.dp)
+                    modifier = Modifier.height(50.dp).testTag("ng_add_member_btn")
                 ) {
                     Text("Add")
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Everyone added here counts in the group split.",
+                text = if (isEdit) "Removed existing members are excluded from new splits while keeping past expenses intact."
+                else "Everyone added here counts in the group split.",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.textMuted
             )
+
+            if (isEdit && people.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(18.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.card,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showLinks = !showLinks },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Link ledger contacts",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.text
+                                )
+                                Text(
+                                    text = "Optional · connect members to people in your ledger",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted
+                                )
+                            }
+                            Icon(
+                                imageVector = if (showLinks) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = colors.textMuted
+                            )
+                        }
+                        if (showLinks) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            members.filter { it != "You" }.forEach { m ->
+                                val linkedPerson = people.find { it.id == links[m] }
+                                val label = linkedPerson?.name ?: "Unlinked"
+                                com.example.ui.components.HisabDropdown(
+                                    label = m,
+                                    items = listOf("Unlinked") + people.map { it.name },
+                                    selectedItem = label,
+                                    onSelect = { chosen ->
+                                        val match = people.find { it.name == chosen }
+                                        links = if (match == null) links - m else links + (m to match.id)
+                                    }
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isEdit && onDeleteGroup != null) {
+                Spacer(modifier = Modifier.height(20.dp))
+                com.example.ui.components.DestructivePillButton(
+                    text = "Delete group",
+                    testTag = "ng_delete_group_btn",
+                    onClick = { confirmDelete = true }
+                )
+            }
         }
 
         Surface(color = colors.card, border = BorderStroke(1.dp, colors.border)) {
             Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Button(
+                com.example.ui.components.PrimaryPillButton(
+                    text = if (isEdit) "Save changes" else "Start group",
+                    testTag = if (isEdit) "ng_save_group_btn" else "ng_start_group_btn",
                     onClick = {
                         val icon = GroupTypes.find { it.first == selectedType }?.second ?: "☕"
-                        onCreateGroup(name, selectedType, icon, members, splitPref)
-                    },
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryButtonBg, contentColor = colors.primaryButtonFg),
-                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("ng_start_group_btn")
-                ) {
-                    Text("Start group", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                }
+                        if (isEdit && existingGroup != null && onUpdateGroup != null) {
+                            val linksObj = org.json.JSONObject()
+                            links.forEach { (k, v) -> if (v.isNotBlank()) linksObj.put(k, v) }
+                            onUpdateGroup(
+                                existingGroup.copy(
+                                    name = name.trim().ifEmpty { existingGroup.name },
+                                    type = selectedType,
+                                    icon = icon,
+                                    splitPreference = splitPref,
+                                    membersCsv = members.joinToString("||"),
+                                    inactiveMembersCsv = inactive.filter { it in members && it != "You" }.joinToString("||"),
+                                    contactLinks = if (linksObj.length() > 0) linksObj.toString() else ""
+                                )
+                            )
+                        } else {
+                            onCreateGroup(name, selectedType, icon, members, splitPref)
+                        }
+                    }
+                )
             }
         }
+    }
+
+    if (confirmDelete && existingGroup != null && onDeleteGroup != null) {
+        com.example.ui.components.AppConfirmDialog(
+            title = "Delete ${existingGroup.name}?",
+            message = "This permanently removes the group and its split history from your device.",
+            confirmText = "Delete group",
+            destructive = true,
+            confirmTestTag = "confirm_delete_group_btn",
+            onConfirm = {
+                confirmDelete = false
+                onDeleteGroup()
+            },
+            onDismiss = { confirmDelete = false }
+        )
     }
 }
 

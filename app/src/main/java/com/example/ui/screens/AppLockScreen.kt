@@ -63,6 +63,9 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.example.R
 import com.example.data.AppLockSecurity
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.example.ui.components.HisabOtpPinInput
 import com.example.ui.components.LocalReducedMotion
 import com.example.ui.components.pressClickable
 import com.example.ui.theme.HisabTheme
@@ -183,11 +186,7 @@ fun AppLockScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {}
-            )
+            .pointerInput(Unit) { detectTapGestures {} }
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars),
         contentAlignment = Alignment.Center
@@ -396,34 +395,13 @@ private fun PinPadContent(
 
         Spacer(modifier = Modifier.height(28.dp))
 
-        // Mask each entered digit in its own code cell.
-        Row(
-            modifier = Modifier.offset { IntOffset(shakePx.roundToInt(), 0) },
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(4) { idx ->
-                val filled = idx < pinLength
-                val dotColor by animateColorAsState(
-                    targetValue = when {
-                        errorMessage != null -> colors.red
-                        filled -> colors.primaryButtonBg
-                        else -> colors.borderStrong
-                    },
-                    animationSpec = tween(140),
-                    label = "pin_dot_$idx"
-                )
-                Box(
-                    modifier = Modifier
-                        .size(width = 40.dp, height = 48.dp)
-                        .background(colors.card2, RoundedCornerShape(10.dp))
-                        .border(1.dp, dotColor, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (filled) Spacer(Modifier.size(10.dp).background(colors.text, CircleShape))
-                }
-            }
-        }
+        // Animated OTP-style PIN cells with blinking focus caret and spring dot bounce
+        HisabOtpPinInput(
+            length = 4,
+            enteredLength = pinLength,
+            isError = errorMessage != null,
+            modifier = Modifier.offset { IntOffset(shakePx.roundToInt(), 0) }
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
 

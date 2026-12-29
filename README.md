@@ -193,5 +193,5 @@ Contributions are welcome. Open an [issue](https://github.com/Anujbr00/Hisab-Kit
 Hisab Kitab is released under the [MIT License](LICENSE). © 2026 Anujbr00.
 
 <p align="center">
-  <sub>Built with Kotlin and Jetpack Compose · <a href="LICENSE">MIT License</a> · <a href="https://github.com/Anujbr00/Hisab-Kitab/releases/latest">Releases</a> · <a href="https://github.com/Anujbr00/Hisab-Kitab/issues">Issues</a> · <a href="https://github.com/Anujbr00/HisabKitab-backend">Backend</a></sub>
+  <sub>Built with Kotlin and Jetpack Compose and Love · <a href="LICENSE">MIT License</a> · <a href="https://github.com/Anujbr00/Hisab-Kitab/releases/latest">Releases</a> · <a href="https://github.com/Anujbr00/Hisab-Kitab/issues">Issues</a> · <a href="https://github.com/Anujbr00/HisabKitab-backend">Backend</a></sub>
 </p>

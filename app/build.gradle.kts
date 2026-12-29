@@ -26,6 +26,15 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+      isUniversalApk = true
+    }
+  }
+
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {
@@ -33,7 +42,7 @@ android {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
       storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "lenadena"
+      keyAlias = System.getenv("KEY_ALIAS") ?: "lenadena"
       keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {
@@ -72,6 +81,21 @@ android {
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+androidComponents {
+  onVariants(selector().withBuildType("release")) { variant ->
+    variant.outputs.forEach { output ->
+      val abi = output.filters
+        .firstOrNull { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }
+        ?.identifier
+      val outputImpl = output as com.android.build.api.variant.impl.VariantOutputImpl
+      outputImpl.outputFileName.set(
+        if (abi != null) "HisabKitab-${releaseVersion}-${abi}.apk"
+        else "HisabKitab-${releaseVersion}-universal.apk",
+      )
+    }
   }
 }
 

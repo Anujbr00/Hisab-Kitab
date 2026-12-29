@@ -132,6 +132,16 @@ class KhatabookImportTest {
         assertEquals(-250.0, computePersonStats("kb_p_cust2", preview.debts).confirmed, 0.001)
         assertEquals(400.0, owedToYou, 0.001)
         assertEquals(250.0, youOwe, 0.001)
+
+        // The review screen shows balances (what Khatabook's dashboard shows), not turnover:
+        // netGet = sum of positive person balances, netGive = sum of |negative| ones.
+        assertEquals(40000L, preview.netGetPaise)
+        assertEquals(25000L, preview.netGivePaise)
+        // Invariant: gross turnover and summed balances must describe the same net position.
+        assertEquals(
+            preview.totalGivePaise - preview.totalGetPaise,
+            preview.netGetPaise - preview.netGivePaise
+        )
     }
 
     @Test

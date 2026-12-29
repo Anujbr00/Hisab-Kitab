@@ -25,7 +25,14 @@ data class KhatabookImportPreview(
     val skippedZero: Int = 0,
     val orphans: Int = 0,
     val fallbackDates: Int = 0,
-    val personSummaries: List<KhatabookPersonSummary> = emptyList()
+    val personSummaries: List<KhatabookPersonSummary> = emptyList(),
+    /**
+     * Sum of the positive person balances — what customers owe you. This is the same figure
+     * Khatabook's home screen shows as "You will get", so it is what users can verify against.
+     */
+    val netGetPaise: Long = 0L,
+    /** Sum of the |negative| person balances — what you owe customers ("You will give"). */
+    val netGivePaise: Long = 0L
 )
 
 data class KhatabookImportResult(
@@ -191,6 +198,14 @@ object KhatabookImportParser {
             )
         }.sortedWith(compareByDescending<KhatabookPersonSummary> { kotlin.math.abs(it.netPaise) }.thenBy { it.name })
 
+        // Per-person balances, split the same way Khatabook's dashboard splits them. Only people
+        // with accepted entries contribute, so empty contacts can never inflate these totals.
+        var netGetPaise = 0L
+        var netGivePaise = 0L
+        for (netPaise in netPaiseByPerson.values) {
+            if (netPaise > 0L) netGetPaise += netPaise else netGivePaise -= netPaise
+        }
+
         return KhatabookImportPreview(
             booksCount = books.length(),
             people = peopleById.values.toList(),
@@ -200,7 +215,9 @@ object KhatabookImportParser {
             skippedZero = skippedZero,
             orphans = orphans,
             fallbackDates = fallbackDates,
-            personSummaries = summaries
+            personSummaries = summaries,
+            netGetPaise = netGetPaise,
+            netGivePaise = netGivePaise
         )
     }
 

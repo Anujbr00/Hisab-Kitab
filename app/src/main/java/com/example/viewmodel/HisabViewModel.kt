@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AuthResult
+import com.example.data.ResendVerificationResult
+import com.example.data.VerifyEmailResult
 import com.example.data.BackupManager
 import com.example.data.BackupParseResult
 import com.example.data.BillsTab
@@ -56,6 +58,12 @@ data class ToastMessage(
 data class PlaneEvent(
     val id: Long = System.currentTimeMillis(),
     val text: String
+)
+
+data class PendingEmailVerification(
+    val email: String,
+    val notice: String? = null,
+    val isErrorNotice: Boolean = false
 )
 
 data class HisabUiState(
@@ -116,8 +124,32 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
 
+    private val _authInfoMessage = MutableStateFlow<String?>(null)
+    val authInfoMessage: StateFlow<String?> = _authInfoMessage.asStateFlow()
+
+    private val _prefilledAuthEmail = MutableStateFlow<String?>(null)
+    val prefilledAuthEmail: StateFlow<String?> = _prefilledAuthEmail.asStateFlow()
+
     private val _authLoading = MutableStateFlow(false)
     val authLoading: StateFlow<Boolean> = _authLoading.asStateFlow()
+
+    private val _pendingVerification = MutableStateFlow<PendingEmailVerification?>(null)
+    val pendingVerification: StateFlow<PendingEmailVerification?> = _pendingVerification.asStateFlow()
+
+    private val _verifyLoading = MutableStateFlow(false)
+    val verifyLoading: StateFlow<Boolean> = _verifyLoading.asStateFlow()
+
+    private val _resendLoading = MutableStateFlow(false)
+    val resendLoading: StateFlow<Boolean> = _resendLoading.asStateFlow()
+
+    private val _verifyError = MutableStateFlow<String?>(null)
+    val verifyError: StateFlow<String?> = _verifyError.asStateFlow()
+
+    private val _verifyInfo = MutableStateFlow<String?>(null)
+    val verifyInfo: StateFlow<String?> = _verifyInfo.asStateFlow()
+
+    private val _resendCooldownEndsAtMs = MutableStateFlow(0L)
+    val resendCooldownEndsAtMs: StateFlow<Long> = _resendCooldownEndsAtMs.asStateFlow()
 
     private val _pendingImportBackup = MutableStateFlow<HisabBackup?>(null)
     val pendingImportBackup: StateFlow<HisabBackup?> = _pendingImportBackup.asStateFlow()
@@ -220,7 +252,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     fun importGuestLedger() {
         viewModelScope.launch {
             val added = repo.ledgerSync?.importGuest() ?: return@launch
-            showToast(if (added) "Guest entries copied to your account" else "Guest ledger already imported")
+            showToast(if (added) "Guest entries merged into your account" else "No new guest entries to import")
             runSync()
         }
     }
@@ -507,6 +539,9 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             }
         }
         viewModelScope.launch {
+            if (repo.ledgerSync != null) {
+                runCatching { repo.ledgerSync.importGuest() }
+            }
             repo.refreshSession()
             if (repo.ledgerSync != null) {
                 while (true) {
@@ -572,16 +607,77 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         _authError.value = null
     }
 
+    fun clearAuthInfo() {
+        _authInfoMessage.value = null
+    }
+
+    fun clearVerifyMessages() {
+        _verifyError.value = null
+        _verifyInfo.value = null
+    }
+
+    fun openVerifyEmail(
+        email: String,
+        notice: String? = null,
+        isError: Boolean = false,
+        startCooldown: Boolean = false,
+        cooldownEndsAtMs: Long = 0L
+    ) {
+        val cleanEmail = email.trim().lowercase(java.util.Locale.ROOT)
+        if (cleanEmail.isEmpty()) return
+        _authError.value = null
+        _authInfoMessage.value = null
+        _verifyError.value = if (isError) notice else null
+        _verifyInfo.value = if (!isError) notice else null
+        _pendingVerification.value = PendingEmailVerification(
+            email = cleanEmail,
+            notice = notice,
+            isErrorNotice = isError
+        )
+        if (cooldownEndsAtMs > System.currentTimeMillis()) {
+            _resendCooldownEndsAtMs.value = cooldownEndsAtMs
+        } else if (startCooldown) {
+            _resendCooldownEndsAtMs.value = System.currentTimeMillis() + RESEND_COOLDOWN_MS
+        }
+    }
+
+    fun dismissVerifyEmail() {
+        _pendingVerification.value = null
+        _verifyError.value = null
+        _verifyInfo.value = null
+    }
+
+    private fun finishVerificationToSignIn(email: String) {
+        _pendingVerification.value = null
+        _verifyError.value = null
+        _verifyInfo.value = null
+        _authError.value = null
+        _resendCooldownEndsAtMs.value = 0L
+        _prefilledAuthEmail.value = email
+        _authInfoMessage.value = EMAIL_VERIFIED_MESSAGE
+    }
+
     fun signInWithEmail(email: String, password: String, onSuccess: () -> Unit) {
         if (_authLoading.value) return
         _authError.value = null
+        _authInfoMessage.value = null
         _authLoading.value = true
         viewModelScope.launch {
             try {
                 when (val result = repo.signIn(email, password)) {
                     is AuthResult.Success -> {
+                        _pendingVerification.value = null
+                        _prefilledAuthEmail.value = null
                         showToast("Signed in as ${result.displayName}")
                         onSuccess()
+                    }
+                    is AuthResult.VerificationRequired -> {
+                        openVerifyEmail(
+                            email = result.email,
+                            notice = result.message,
+                            isError = result.deliveryFailed,
+                            startCooldown = result.startCooldown
+                        )
                     }
                     is AuthResult.Error -> _authError.value = result.message
                 }
@@ -608,13 +704,24 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             return
         }
         _authError.value = null
+        _authInfoMessage.value = null
         _authLoading.value = true
         viewModelScope.launch {
             try {
                 when (val result = repo.registerAccount(name, email, password)) {
                     is AuthResult.Success -> {
+                        _pendingVerification.value = null
+                        _prefilledAuthEmail.value = null
                         showToast("Account created for ${result.displayName}")
                         onSuccess()
+                    }
+                    is AuthResult.VerificationRequired -> {
+                        openVerifyEmail(
+                            email = result.email,
+                            notice = result.message,
+                            isError = result.deliveryFailed,
+                            startCooldown = result.startCooldown
+                        )
                     }
                     is AuthResult.Error -> _authError.value = result.message
                 }
@@ -626,6 +733,80 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                 _authLoading.value = false
             }
         }
+    }
+
+    fun verifyEmailCode(rawCode: String, email: String, onVerified: (String) -> Unit) {
+        if (_verifyLoading.value || _resendLoading.value) return
+        _verifyError.value = null
+        _verifyInfo.value = null
+        _verifyLoading.value = true
+        val normalizedEmail = email.trim().lowercase(java.util.Locale.ROOT)
+        viewModelScope.launch {
+            try {
+                when (val result = repo.verifyEmail(rawCode)) {
+                    is VerifyEmailResult.Verified -> {
+                        finishVerificationToSignIn(normalizedEmail)
+                        onVerified(normalizedEmail)
+                    }
+                    is VerifyEmailResult.Error -> {
+                        _verifyError.value = result.message
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                _verifyError.value = "Could not verify your email. Please try again."
+            } finally {
+                _verifyLoading.value = false
+            }
+        }
+    }
+
+    fun resendVerificationCode(
+        email: String,
+        onClearCode: () -> Unit,
+        onAlreadyVerified: (String) -> Unit
+    ) {
+        if (_verifyLoading.value || _resendLoading.value) return
+        if (System.currentTimeMillis() < _resendCooldownEndsAtMs.value) return
+        _verifyError.value = null
+        _verifyInfo.value = null
+        _resendLoading.value = true
+        val normalizedEmail = email.trim().lowercase(java.util.Locale.ROOT)
+        viewModelScope.launch {
+            try {
+                when (val result = repo.resendVerification(normalizedEmail)) {
+                    is ResendVerificationResult.Sent -> {
+                        onClearCode()
+                        _verifyInfo.value = NEW_CODE_SENT_MESSAGE
+                        _resendCooldownEndsAtMs.value = System.currentTimeMillis() + RESEND_COOLDOWN_MS
+                    }
+                    is ResendVerificationResult.AlreadyVerified -> {
+                        finishVerificationToSignIn(normalizedEmail)
+                        onAlreadyVerified(normalizedEmail)
+                    }
+                    is ResendVerificationResult.Cooldown -> {
+                        _verifyError.value = result.message
+                        _resendCooldownEndsAtMs.value = System.currentTimeMillis() + RESEND_COOLDOWN_MS
+                    }
+                    is ResendVerificationResult.Error -> {
+                        _verifyError.value = result.message
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                _verifyError.value = "Could not resend the verification code. Please try again."
+            } finally {
+                _resendLoading.value = false
+            }
+        }
+    }
+
+    companion object {
+        const val RESEND_COOLDOWN_MS = 60_000L
+        const val EMAIL_VERIFIED_MESSAGE = "Email verified. Sign in to continue."
+        const val NEW_CODE_SENT_MESSAGE = "A new code has been sent. Only the newest code works."
     }
 
     fun signOut() = viewModelScope.launch {

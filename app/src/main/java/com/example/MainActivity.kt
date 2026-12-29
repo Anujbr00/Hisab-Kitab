@@ -33,9 +33,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +78,7 @@ import com.example.ui.screens.PinSetupOverlay
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SpendingScreen
+import com.example.ui.screens.VerifyEmailScreen
 import com.example.ui.screens.isBiometricAvailable
 import com.example.ui.sheets.AddEntrySheet
 import com.example.ui.sheets.AvatarPickerSheet
@@ -152,7 +157,15 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     val toast by vm.toast.collectAsStateWithLifecycle()
     val plane by vm.planeEvent.collectAsStateWithLifecycle()
     val authError by vm.authError.collectAsStateWithLifecycle()
+    val authInfoMessage by vm.authInfoMessage.collectAsStateWithLifecycle()
+    val prefilledAuthEmail by vm.prefilledAuthEmail.collectAsStateWithLifecycle()
     val authLoading by vm.authLoading.collectAsStateWithLifecycle()
+    val pendingVerification by vm.pendingVerification.collectAsStateWithLifecycle()
+    val verifyLoading by vm.verifyLoading.collectAsStateWithLifecycle()
+    val resendLoading by vm.resendLoading.collectAsStateWithLifecycle()
+    val verifyError by vm.verifyError.collectAsStateWithLifecycle()
+    val verifyInfo by vm.verifyInfo.collectAsStateWithLifecycle()
+    val resendCooldownEndsAtMs by vm.resendCooldownEndsAtMs.collectAsStateWithLifecycle()
     val pendingImportBackup by vm.pendingImportBackup.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = HisabTheme.colors
@@ -180,12 +193,56 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     // Navigation & Modal states
     var showSettings by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
-    var showAuthScreen by remember { mutableStateOf(false) }
+    var showAuthScreen by rememberSaveable { mutableStateOf(false) }
+    // Email-only non-secret state so rotation keeps the verification screen & cooldown intact (never saves codes or passwords).
+    var savedVerifyEmail by rememberSaveable { mutableStateOf<String?>(null) }
+    var savedVerifyNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    var savedVerifyNoticeIsError by rememberSaveable { mutableStateOf(false) }
+    var savedCooldownEndsAtMs by rememberSaveable { mutableLongStateOf(0L) }
+    var savedAuthEmail by rememberSaveable { mutableStateOf("") }
+    var savedAuthInfo by rememberSaveable { mutableStateOf<String?>(null) }
+    var forceSignInSignal by rememberSaveable { mutableIntStateOf(0) }
     var pendingEnableBillReminders by remember { mutableStateOf(false) }
     var showAddEntry by remember { mutableStateOf(false) }
     var addEntryMode by remember { mutableStateOf(AddMode.EXPENSE) }
     var addEntryPresetPersonId by remember { mutableStateOf<String?>(null) }
     var editingDebt by remember { mutableStateOf<com.example.data.DebtEntity?>(null) }
+
+    LaunchedEffect(Unit) {
+        val emailToRestore = savedVerifyEmail
+        if (showAuthScreen && !emailToRestore.isNullOrBlank() && pendingVerification == null) {
+            vm.openVerifyEmail(
+                email = emailToRestore,
+                notice = savedVerifyNotice,
+                isError = savedVerifyNoticeIsError,
+                cooldownEndsAtMs = savedCooldownEndsAtMs
+            )
+        }
+    }
+    LaunchedEffect(pendingVerification) {
+        pendingVerification?.let {
+            savedVerifyEmail = it.email
+        }
+    }
+    LaunchedEffect(verifyInfo, verifyError) {
+        if (pendingVerification != null) {
+            when {
+                !verifyError.isNullOrBlank() -> {
+                    savedVerifyNotice = verifyError
+                    savedVerifyNoticeIsError = true
+                }
+                !verifyInfo.isNullOrBlank() -> {
+                    savedVerifyNotice = verifyInfo
+                    savedVerifyNoticeIsError = false
+                }
+            }
+        }
+    }
+    LaunchedEffect(resendCooldownEndsAtMs) {
+        if (resendCooldownEndsAtMs > 0L) {
+            savedCooldownEndsAtMs = resendCooldownEndsAtMs
+        }
+    }
 
     var activePersonId by remember { mutableStateOf<String?>(null) }
     var activeGroupId by remember { mutableStateOf<String?>(null) }
@@ -583,31 +640,97 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
             )
         }
 
-        // Full-screen Email & Password Auth overlay
+        // Full-screen Email & Password Auth / Email Verification overlay
         AnimatedVisibility(
             visible = showAuthScreen,
             enter = slideInVertically { it / 5 } + fadeIn(),
             exit = slideOutVertically { it / 5 } + fadeOut()
         ) {
-            AuthScreen(
-                errorMessage = authError,
-                isLoading = authLoading,
-                onClearError = vm::clearAuthError,
-                onSignIn = { email, password ->
-                    vm.signInWithEmail(email, password) {
+            val activeVerifyEmail = pendingVerification?.email ?: savedVerifyEmail
+            val clearVerifyUiState = {
+                savedVerifyEmail = null
+                savedVerifyNotice = null
+                savedVerifyNoticeIsError = false
+                savedCooldownEndsAtMs = 0L
+                vm.dismissVerifyEmail()
+            }
+            val moveToVerifiedSignIn: (String) -> Unit = { verifiedEmail ->
+                savedVerifyEmail = null
+                savedVerifyNotice = null
+                savedVerifyNoticeIsError = false
+                savedCooldownEndsAtMs = 0L
+                savedAuthEmail = verifiedEmail
+                savedAuthInfo = HisabViewModel.EMAIL_VERIFIED_MESSAGE
+                forceSignInSignal++
+            }
+            if (!activeVerifyEmail.isNullOrBlank()) {
+                VerifyEmailScreen(
+                    email = activeVerifyEmail,
+                    isVerifying = verifyLoading,
+                    isResending = resendLoading,
+                    resendCooldownEndsAtMs = maxOf(resendCooldownEndsAtMs, savedCooldownEndsAtMs),
+                    infoMessage = verifyInfo ?: if (!savedVerifyNoticeIsError) savedVerifyNotice else null,
+                    errorMessage = verifyError ?: if (savedVerifyNoticeIsError) savedVerifyNotice else null,
+                    onClearMessages = {
+                        savedVerifyNotice = null
+                        vm.clearVerifyMessages()
+                    },
+                    onVerify = { code ->
+                        vm.verifyEmailCode(code, activeVerifyEmail, onVerified = moveToVerifiedSignIn)
+                    },
+                    onResend = { clearCode ->
+                        vm.resendVerificationCode(
+                            email = activeVerifyEmail,
+                            onClearCode = clearCode,
+                            onAlreadyVerified = moveToVerifiedSignIn
+                        )
+                    },
+                    onBack = {
+                        savedAuthEmail = activeVerifyEmail
+                        clearVerifyUiState()
+                    }
+                )
+            } else {
+                AuthScreen(
+                    errorMessage = authError,
+                    isLoading = authLoading,
+                    prefilledEmail = prefilledAuthEmail ?: savedAuthEmail,
+                    infoMessage = authInfoMessage ?: savedAuthInfo,
+                    forceSignInSignal = forceSignInSignal,
+                    onClearError = vm::clearAuthError,
+                    onClearInfo = {
+                        savedAuthInfo = null
+                        vm.clearAuthInfo()
+                    },
+                    onSignIn = { email, password ->
+                        savedAuthEmail = email.trim()
+                        savedAuthInfo = null
+                        vm.signInWithEmail(email, password) {
+                            clearVerifyUiState()
+                            savedAuthEmail = ""
+                            savedAuthInfo = null
+                            showAuthScreen = false
+                        }
+                    },
+                    onCreateAccount = { name, email, password, confirmPassword ->
+                        savedAuthEmail = email.trim()
+                        savedAuthInfo = null
+                        vm.createAccountWithEmail(name, email, password, confirmPassword) {
+                            clearVerifyUiState()
+                            savedAuthEmail = ""
+                            savedAuthInfo = null
+                            showAuthScreen = false
+                        }
+                    },
+                    onClose = {
+                        clearVerifyUiState()
+                        savedAuthInfo = null
+                        vm.clearAuthError()
+                        vm.clearAuthInfo()
                         showAuthScreen = false
                     }
-                },
-                onCreateAccount = { name, email, password, confirmPassword ->
-                    vm.createAccountWithEmail(name, email, password, confirmPassword) {
-                        showAuthScreen = false
-                    }
-                },
-                onClose = {
-                    vm.clearAuthError()
-                    showAuthScreen = false
-                }
-            )
+                )
+            }
         }
 
         // Full-screen Person Detail Ledger

@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lock
@@ -52,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -92,7 +94,11 @@ fun AuthScreen(
     onSignIn: (email: String, password: String) -> Unit,
     onCreateAccount: (name: String, email: String, password: String, confirmPassword: String) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    prefilledEmail: String = "",
+    infoMessage: String? = null,
+    onClearInfo: () -> Unit = {},
+    forceSignInSignal: Int = 0
 ) {
     BackHandler(onBack = onClose)
     val colors = HisabTheme.colors
@@ -104,10 +110,24 @@ fun AuthScreen(
     val isSignUp = modeIndex == 1
 
     var fullName by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(prefilledEmail) }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(prefilledEmail) {
+        if (prefilledEmail.isNotBlank()) {
+            email = prefilledEmail
+        }
+    }
+    LaunchedEffect(forceSignInSignal) {
+        if (forceSignInSignal > 0) {
+            modeIndex = 0
+            password = ""
+            confirmPassword = ""
+            passwordVisible = false
+        }
+    }
 
     val scope = rememberCoroutineScope()
     var checkingServer by remember { mutableStateOf(false) }
@@ -213,6 +233,7 @@ fun AuthScreen(
                         if (modeIndex != idx) {
                             modeIndex = idx
                             onClearError()
+                            onClearInfo()
                         }
                     },
                     testTagPrefix = "auth_mode_toggle"
@@ -258,6 +279,7 @@ fun AuthScreen(
                         onValueChange = {
                             email = it
                             if (errorMessage != null) onClearError()
+                            if (infoMessage != null) onClearInfo()
                         },
                         placeholder = "you@example.com",
                         leadingIcon = {
@@ -282,6 +304,7 @@ fun AuthScreen(
                         onValueChange = {
                             password = it
                             if (errorMessage != null) onClearError()
+                            if (infoMessage != null) onClearInfo()
                         },
                         placeholder = "••••••••",
                         leadingIcon = {
@@ -350,6 +373,41 @@ fun AuthScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textMuted,
                                 modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Inline Info Banner (e.g. after email verification)
+                AnimatedVisibility(
+                    visible = !infoMessage.isNullOrBlank(),
+                    enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically() + fadeIn(),
+                    exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically() + fadeOut()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.green.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, colors.green.copy(alpha = 0.38f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp)
+                            .testTag("auth_info_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.green,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = infoMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = colors.green
                             )
                         }
                     }

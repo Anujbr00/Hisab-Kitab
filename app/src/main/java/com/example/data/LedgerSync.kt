@@ -6,7 +6,6 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.io.IOException
-import java.util.UUID
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -88,11 +87,17 @@ class LedgerSync internal constructor(
         ordered.toString()
     }
 
-    private fun write(db: SupportSQLiteDatabase, table: String, id: String, row: JSONObject?) {
+    private fun write(
+        db: SupportSQLiteDatabase,
+        table: String,
+        id: String,
+        row: JSONObject?,
+        ignoreExisting: Boolean = false
+    ): Boolean {
         require(table in tables)
         if (row == null) {
             db.delete(table, "id=?", arrayOf(id))
-            return
+            return false
         }
         require(row.getString("id") == id)
         val values = ContentValues()
@@ -110,7 +115,8 @@ class LedgerSync internal constructor(
                 }
             }
         }
-        db.insert(table, SQLiteDatabase.CONFLICT_REPLACE, values)
+        val strategy = if (ignoreExisting) SQLiteDatabase.CONFLICT_IGNORE else SQLiteDatabase.CONFLICT_REPLACE
+        return db.insert(table, strategy, values) != -1L
     }
 
     private data class Base(val revision: Long, val row: String?)
@@ -229,48 +235,71 @@ class LedgerSync internal constructor(
         }
     }
 
+    private suspend fun <T> guestTransaction(block: (SupportSQLiteDatabase) -> T): T = guest.withTransaction {
+        val db = guest.openHelper.writableDatabase
+        db.execSQL("CREATE TABLE IF NOT EXISTS mobile_sync_settings (id TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        block(db)
+    }
+
+    /**
+     * Merges logged-out guest rows into this account DB preserving original IDs (so kb_p_/kb_d_
+     * deduplicate cleanly on repeat Khatabook imports and server sync).
+     * Never overwrites existing/edited account rows, and never merges one account's claimed guest
+     * rows into a different account after logout.
+     */
     suspend fun importGuest(): Boolean = lock.withLock {
-        check(prefs.tokenFor(account) != null)
-        val source = guest.withTransaction {
-            tables.associateWith { rows(guest.openHelper.readableDatabase, it) }
-        }
-        transaction { db ->
-            if (setting(db, "imported") != null) return@transaction false
-            val prefix = UUID.randomUUID().toString() + "-"
-            for ((table, entries) in source) for (row in entries) {
-                val originalId = row.getString("id")
-                for (key in listOf("id", "personId", "groupId")) {
-                    if (row.has(key)) row.put(key, prefix + row.getString(key))
-                }
-                if (table == "expenses") {
-                    for ((kind, parents) in listOf("emi" to "loans", "sub" to "subscriptions")) {
-                        if (source.getValue(parents).none { originalId.startsWith("${kind}_${it.getString("id")}_") }) continue
-                        row.put("id", "${kind}_" + prefix + originalId.removePrefix("${kind}_"))
-                    }
-                }
-                if (table == "debts") {
-                    row.put("sharedPaymentId", "")
-                    if (row.optString("allocationJson").isNotBlank()) {
-                        val old = JSONObject(row.getString("allocationJson"))
-                        val copied = JSONObject()
-                        for (key in old.keys()) {
-                            val parts = key.split('/')
-                            val mapped = if (parts.size == 3 && parts.first() == "group")
-                                "group/$prefix${parts[1]}/$prefix${parts[2]}" else prefix + key
-                            copied.put(mapped, old.getLong(key))
-                        }
-                        row.put("allocationJson", copied.toString())
-                    }
-                }
-                if (table == "split_groups" && row.optString("contactLinks").isNotBlank()) {
-                    val links = JSONObject(row.getString("contactLinks"))
-                    for (member in links.keys().asSequence().toList()) links.put(member, prefix + links.getString(member))
-                    row.put("contactLinks", links.toString())
-                }
-                write(db, table, row.getString("id"), row)
+        if (guest === local) return@withLock false
+        if (prefs.tokenFor(account) == null) return@withLock false
+
+        // Phase 1: Claim unclaimed guest rows for this account and snapshot them.
+        val source: Map<String, List<JSONObject>> = guestTransaction { db ->
+            val owner = setting(db, "guest_owner")
+            val snapshot = tables.associateWith { rows(db, it) }
+            val hasRows = snapshot.values.any { it.isNotEmpty() }
+            if (!hasRows) {
+                if (owner != null) db.delete("mobile_sync_settings", "id=?", arrayOf("guest_owner"))
+                return@guestTransaction emptyMap()
             }
-            set(db, "imported", "yes")
-            true
+            if (owner != null && owner != account) {
+                // Guest rows belong to a different account — refuse cross-account merge.
+                return@guestTransaction emptyMap()
+            }
+            set(db, "guest_owner", account)
+            snapshot
         }
+        if (source.isEmpty()) return@withLock false
+
+        // Phase 2: Copy into account DB using original IDs with CONFLICT_IGNORE (single transaction).
+        val insertedCount = transaction { db ->
+            var added = 0
+            for ((table, entries) in source) {
+                for (rawRow in entries) {
+                    val row = JSONObject(rawRow.toString())
+                    if (table == "debts") row.put("sharedPaymentId", "")
+                    if (write(db, table, row.getString("id"), row, ignoreExisting = true)) {
+                        added++
+                    }
+                }
+            }
+            added
+        }
+
+        // Phase 3: Only after Phase 2 committed, remove the copied rows from the guest DB so
+        // logging out starts clean and no other account can later import them.
+        guestTransaction { db ->
+            for ((table, entries) in source) {
+                for (row in entries) {
+                    db.delete(table, "id=?", arrayOf(row.getString("id")))
+                }
+            }
+            val stillHasRows = tables.any { table ->
+                db.query("SELECT COUNT(*) FROM $table").use { it.moveToFirst(); it.getInt(0) > 0 }
+            }
+            if (!stillHasRows) {
+                db.delete("mobile_sync_settings", "id=?", arrayOf("guest_owner"))
+            }
+        }
+
+        insertedCount > 0
     }
 }

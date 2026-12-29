@@ -11,7 +11,29 @@ import java.util.Locale
 
 sealed class AuthResult {
     data class Success(val email: String, val displayName: String) : AuthResult()
-    data class Error(val message: String) : AuthResult()
+    data class VerificationRequired(
+        val email: String,
+        val message: String,
+        val startCooldown: Boolean = false,
+        val deliveryFailed: Boolean = false
+    ) : AuthResult()
+    data class Error(
+        val message: String,
+        val code: String? = null,
+        val status: Int = 0
+    ) : AuthResult()
+}
+
+sealed class VerifyEmailResult {
+    data object Verified : VerifyEmailResult()
+    data class Error(val message: String, val code: String? = null, val status: Int = 0) : VerifyEmailResult()
+}
+
+sealed class ResendVerificationResult {
+    data object Sent : ResendVerificationResult()
+    data object AlreadyVerified : ResendVerificationResult()
+    data class Cooldown(val message: String) : ResendVerificationResult()
+    data class Error(val message: String, val code: String? = null, val status: Int = 0) : ResendVerificationResult()
 }
 
 class HisabRepository(
@@ -20,6 +42,7 @@ class HisabRepository(
     private val database: HisabDatabase? = null,
     val ledgerSync: LedgerSync? = null
 ) {
+    internal var authApi: AccountClient = AccountApi
     val people: Flow<List<PersonEntity>> = dao.observePeople()
     val debts: Flow<List<DebtEntity>> = dao.observeDebts()
     val expenses: Flow<List<ExpenseEntity>> = dao.observeExpenses()
@@ -258,19 +281,40 @@ class HisabRepository(
         return try {
             val body = JSONObject().put("email", email).put("password", password)
             if (name != null) body.put("display_name", name)
-            val account = AccountApi.request("auth/$action", body)
+            val account = authApi.request("auth/$action", body)
             val displayName = account.getString("display_name")
             val token = account.getString("token")
             val userId = account.getString("user_id")
             var publicId = account.optString("public_id")
             if (publicId.isBlank()) {
-                publicId = runCatching { AccountApi.request("cloud/me", token = token).optString("public_id") }
+                publicId = runCatching { authApi.request("cloud/me", token = token).optString("public_id") }
                     .getOrDefault("")
             }
             prefs.setSignedInSession(account.getString("email"), displayName, token, userId, publicId)
             AuthResult.Success(email, displayName)
         } catch (e: AccountError) {
-            AuthResult.Error(e.message ?: "Sign-in failed.")
+            when (e.code) {
+                "EMAIL_VERIFICATION_REQUIRED" -> AuthResult.VerificationRequired(
+                    email = email,
+                    message = e.message?.ifBlank { null }
+                        ?: "Check your email for the verification code and enter it below."
+                )
+                "VERIFICATION_COOLDOWN" -> AuthResult.VerificationRequired(
+                    email = email,
+                    message = "A verification code was just sent. Enter the code you already received or wait to resend.",
+                    startCooldown = true
+                )
+                "EMAIL_SEND_FAILED" -> AuthResult.VerificationRequired(
+                    email = email,
+                    message = "Your account may be saved, but we couldn't send the verification email. Retry sending the code below without registering again.",
+                    deliveryFailed = true
+                )
+                else -> AuthResult.Error(
+                    message = e.message ?: "Sign-in failed.",
+                    code = e.code,
+                    status = e.status
+                )
+            }
         } catch (_: IOException) {
             AuthResult.Error("Could not reach HisabKitab. Check your connection and try again.")
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -279,6 +323,87 @@ class HisabRepository(
             AuthResult.Error("The account service returned incomplete details.")
         } catch (e: Exception) {
             AuthResult.Error(e.message ?: "Sign-in failed.")
+        }
+    }
+
+    /** Verifies a pending account email. Never creates or persists a login session. */
+    suspend fun verifyEmail(rawCode: String): VerifyEmailResult {
+        val code = rawCode.trim()
+        if (code.isEmpty()) {
+            return VerifyEmailResult.Error("Enter the verification code from your email.", code = "EMPTY_TOKEN")
+        }
+        return try {
+            authApi.request(
+                path = "auth/verify-email",
+                body = JSONObject().put("token", code),
+                token = null,
+                method = "POST"
+            )
+            VerifyEmailResult.Verified
+        } catch (e: AccountError) {
+            val friendly = when (e.code) {
+                "INVALID_TOKEN" -> "That verification code isn't valid. Double-check the code or use the newest email."
+                "TOKEN_EXPIRED" -> "That verification code has expired. Tap Resend code to get a new one."
+                "EMAIL_SEND_FAILED" -> "We couldn't send the verification email right now. Please try again."
+                else -> e.message?.ifBlank { null } ?: "Could not verify your email."
+            }
+            VerifyEmailResult.Error(friendly, code = e.code, status = e.status)
+        } catch (_: IOException) {
+            VerifyEmailResult.Error("Could not reach HisabKitab. Check your connection and try again.")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: JSONException) {
+            VerifyEmailResult.Error("The account service returned incomplete details.")
+        } catch (_: Exception) {
+            VerifyEmailResult.Error("Could not verify your email.")
+        }
+    }
+
+    /** Requests a fresh verification code. Never sends automatically on screen open or rotation. */
+    suspend fun resendVerification(rawEmail: String): ResendVerificationResult {
+        val email = rawEmail.trim().lowercase(Locale.ROOT)
+        if (email.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            return ResendVerificationResult.Error("Please enter a valid email address.")
+        }
+        return try {
+            val data = authApi.request(
+                path = "auth/resend-verification",
+                body = JSONObject().put("email", email),
+                token = null,
+                method = "POST"
+            )
+            if (data.optBoolean("email_verified", false)) {
+                ResendVerificationResult.AlreadyVerified
+            } else {
+                ResendVerificationResult.Sent
+            }
+        } catch (e: AccountError) {
+            when {
+                e.status == 429 || e.code == "VERIFICATION_COOLDOWN" ->
+                    ResendVerificationResult.Cooldown(
+                        "Please wait a minute before requesting another code. You can still enter the code you already received."
+                    )
+                e.code == "EMAIL_SEND_FAILED" ->
+                    ResendVerificationResult.Error(
+                        "Couldn't send the verification email right now. Please try again shortly.",
+                        code = e.code,
+                        status = e.status
+                    )
+                else ->
+                    ResendVerificationResult.Error(
+                        e.message?.ifBlank { null } ?: "Could not resend the verification code.",
+                        code = e.code,
+                        status = e.status
+                    )
+            }
+        } catch (_: IOException) {
+            ResendVerificationResult.Error("Could not reach HisabKitab. Check your connection and try again.")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: JSONException) {
+            ResendVerificationResult.Error("The account service returned incomplete details.")
+        } catch (_: Exception) {
+            ResendVerificationResult.Error("Could not resend the verification code.")
         }
     }
 

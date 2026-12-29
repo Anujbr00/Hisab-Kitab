@@ -11,7 +11,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONException
 import org.json.JSONObject
 
-internal class AccountError(val status: Int, message: String) : IOException(message)
+internal class AccountError(
+    val status: Int,
+    message: String,
+    val code: String? = null
+) : IOException(message)
 
 internal object AccountApi : AccountClient(BuildConfig.HISABKITAB_API_URL)
 
@@ -88,8 +92,11 @@ internal open class AccountClient(private val baseUrl: String) {
                     throw AccountError(response.code, "The account service returned an unexpected response.")
                 }
                 if (!response.isSuccessful || !result.optBoolean("ok")) {
-                    throw AccountError(response.code, result.optJSONObject("error")?.optString("message")
-                        ?: "The account service could not complete the request.")
+                    val err = result.optJSONObject("error")
+                    val code = err?.optString("code")?.trim()?.ifBlank { null }
+                    val message = err?.optString("message")?.trim()?.ifBlank { null }
+                        ?: "The account service could not complete the request."
+                    throw AccountError(response.code, message, code)
                 }
                 result.optJSONObject("data") ?: throw IOException("Missing account details")
             }

@@ -741,7 +741,8 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
         ) {
             activePerson?.let { person ->
                 val connection = cloudSocialState.connections.firstOrNull {
-                    it.status == "accepted" && it.publicId.isNotEmpty() && it.publicId == person.publicId
+                    it.status == "accepted" && it.publicId.isNotEmpty() &&
+                        it.publicId.equals(person.publicId, ignoreCase = true)
                 }
                 val agreed = connection?.let { peer ->
                     cloudSocialState.sharedDebts.filter {
@@ -758,9 +759,11 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                         cloudSocialState.sharedSettlements.map { it.id }.toSet()
                 }
                 val sharedLocalIds = remember(account, state.debts, sharedRemoteIds) {
-                    if (account.isBlank() || sharedRemoteIds.isEmpty()) emptySet()
-                    else state.debts.filter { com.example.data.sharedEntryId(account, it.id) in sharedRemoteIds }
-                        .map { it.id }.toSet()
+                    if (sharedRemoteIds.isEmpty()) emptySet()
+                    else state.debts.filter {
+                        it.sharedPaymentId in sharedRemoteIds ||
+                            (account.isNotBlank() && com.example.data.sharedEntryId(account, it.id) in sharedRemoteIds)
+                    }.map { it.id }.toSet()
                 }
                 PersonDetailSheet(
                     person = person,

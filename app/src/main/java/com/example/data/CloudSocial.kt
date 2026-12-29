@@ -26,6 +26,9 @@ data class CloudDelivery(
     val deliveredAt: String,
     val openedAt: String
 ) {
+    val isDelivered: Boolean
+        get() = deliveredAt.isNotBlank() || openedAt.isNotBlank()
+
     val label: String
         get() = when {
             openedAt.isNotBlank() -> "Opened"
@@ -81,7 +84,9 @@ data class CloudInboxItem(
     val currencyCode: String,
     val subjectId: String,
     val subjectStatus: String,
-    val createdAt: String
+    val createdAt: String,
+    val delivery: CloudDelivery = CloudDelivery("", ""),
+    val subjectType: String = ""
 )
 
 internal object CloudSocialApi {
@@ -138,7 +143,7 @@ internal object CloudSocialApi {
     }
 
     suspend fun getDebts(token: String, myUserId: String): List<CloudDebt> {
-        val data = AccountApi.request("cloud/debts?limit=100", token = token)
+        val data = AccountApi.request("cloud/debts?limit=200", token = token)
         val arr = data.optJSONArray("debts") ?: data.optJSONArray("items") ?: JSONArray()
         return buildList {
             for (i in 0 until arr.length()) {
@@ -214,7 +219,7 @@ internal object CloudSocialApi {
     }
 
     suspend fun getSettlements(token: String, myUserId: String): List<CloudSettlement> {
-        val data = AccountApi.request("cloud/settlements?limit=100", token = token)
+        val data = AccountApi.request("cloud/settlements?limit=200", token = token)
         val arr = data.optJSONArray("settlements") ?: data.optJSONArray("items") ?: JSONArray()
         return buildList {
             for (i in 0 until arr.length()) {
@@ -281,7 +286,7 @@ internal object CloudSocialApi {
     }
 
     suspend fun getInbox(token: String, state: String = "all"): List<CloudInboxItem> {
-        val data = AccountApi.request("cloud/inbox?state=${enc(state)}&limit=50", token = token)
+        val data = AccountApi.request("cloud/inbox?state=${enc(state)}&limit=200", token = token)
         val arr = data.optJSONArray("items") ?: JSONArray()
         return buildList {
             for (i in 0 until arr.length()) {
@@ -313,7 +318,11 @@ internal object CloudSocialApi {
                         currencyCode = subject?.optString("currency_code").orEmpty(),
                         subjectId = subject?.optString("id").orEmpty().ifBlank { o.optString("subject_id") },
                         subjectStatus = subject?.optString("status").orEmpty(),
-                        createdAt = o.optString("created_at")
+                        createdAt = o.optString("created_at"),
+                        // `delivered` does not change `state`; retain the receipt so the app does
+                        // not POST the same acknowledgement on every refresh.
+                        delivery = deliveryOf(o.optJSONObject("delivery") ?: o),
+                        subjectType = o.optString("subject_type")
                     )
                 )
             }

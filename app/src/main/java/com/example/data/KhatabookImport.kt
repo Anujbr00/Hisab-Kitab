@@ -54,6 +54,17 @@ object KhatabookImportParser {
     const val DESKTOP_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
+    /**
+     * Imported values are clamped to the limits the backend documents, so an imported row stays
+     * valid if it is ever expressed as the typed sync entities instead of `android_ledger_entry`
+     * (or shared through `cloud/debts`):
+     * - `docs.md` §11.2 `person` payload: `display_name` ≤ 80.
+     * - `docs.md` §22: cloud note length ≤ 1000 (`NOTE_TOO_LONG` / `INVALID_DEBT`), which also
+     *   guarantees a single sync change stays far below the 64 KB `PAYLOAD_TOO_LARGE` limit.
+     */
+    private const val MAX_NAME_CHARS = 80
+    private const val MAX_NOTE_CHARS = 1000
+
     private val isoDateRegex = Regex("""^(\d{4}-\d{2}-\d{2})""")
     private val validDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
         isLenient = false
@@ -116,7 +127,7 @@ object KhatabookImportParser {
 
                 // Deterministic ID avoids duplicates on re-import and never merges by name.
                 val personId = "kb_p_$rawPersonId"
-                val name = pObj.optString("name").trim().ifBlank { "Customer" }
+                val name = pObj.optString("name").trim().ifBlank { "Customer" }.take(MAX_NAME_CHARS)
 
                 if (!peopleById.containsKey(personId)) {
                     peopleById[personId] = PersonEntity(
@@ -155,7 +166,7 @@ object KhatabookImportParser {
                     val rawObj = eObj.optJSONObject("raw")
                     val note = rawObj?.optString("description")?.takeUnless {
                         it.equals("null", ignoreCase = true)
-                    }?.trim().orEmpty()
+                    }?.trim()?.take(MAX_NOTE_CHARS).orEmpty()
 
                     val (normalizedDate, usedFallback) = normalizeDate(
                         eObj.opt("date"),

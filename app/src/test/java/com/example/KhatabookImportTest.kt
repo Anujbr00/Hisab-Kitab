@@ -145,6 +145,26 @@ class KhatabookImportTest {
     }
 
     @Test
+    fun clampsNameAndNoteToBackendDocumentedLimits() {
+        val longName = "N".repeat(200)
+        val longNote = "d".repeat(5000)
+        val payload = """
+            {"type":"done","books":[{"id":"b1","name":"Shop","people":[
+              {"id":"c1","name":"$longName","entries":[
+                {"id":"e1","date":"2025-01-10","amountPaise":50000,"direction":"gave","raw":{"description":"$longNote"}}
+              ]}
+            ]}]}
+        """.trimIndent()
+
+        val preview = (KhatabookImportParser.parseMessage(payload) as KhatabookMessage.Done).preview
+        // docs.md §11.2: person display_name ≤ 80; docs.md §22: cloud note ≤ 1000 chars.
+        assertEquals(80, preview.people.single().name.length)
+        assertEquals(1000, preview.debts.single().note.length)
+        // Clamping must not disturb the money.
+        assertEquals(500.0, preview.debts.single().amount, 0.001)
+    }
+
+    @Test
     fun reimportInsertsOnlyNewIdsPreservesEditsAndRestoresDeleted() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val db = Room.inMemoryDatabaseBuilder(context, HisabDatabase::class.java)

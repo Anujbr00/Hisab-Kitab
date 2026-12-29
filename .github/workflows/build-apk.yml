@@ -1,0 +1,187 @@
+name: Build Signed Release APKs
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag to build (e.g. v1.2.0)'
+        required: false
+        default: 'v1.1.0'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v1.1.0' }}
+  ANDROID_PLATFORM: 'android-37.0'
+  ANDROID_BUILD_TOOLS: '37.0.0'
+
+jobs:
+  build-release-apks:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate required secrets and version tag
+        env:
+          KS_BASE64: ${{ secrets.KS_BASE64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          HISABKITAB_API_URL: ${{ secrets.HISABKITAB_API_URL }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in KS_BASE64 KS_PASS KEY_PASS KEY_ALIAS HISABKITAB_API_URL; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the missing secrets in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::RELEASE_TAG must look like v1.2.3, got: $RELEASE_TAG"
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle with caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install \
+            "platforms;${ANDROID_PLATFORM}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "platform-tools"
+
+      - name: Configure signing and runtime secrets
+        env:
+          KS_BASE64: ${{ secrets.KS_BASE64 }}
+          HISABKITAB_API_URL: ${{ secrets.HISABKITAB_API_URL }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          KS_FILE="$RUNNER_TEMP/hisabkitab-release.keystore"
+          rm -f "$KS_FILE"
+          printf '%s' "$KS_BASE64" | tr -d ' \n\r' | base64 --decode > "$KS_FILE"
+          if [ ! -s "$KS_FILE" ]; then
+            echo "::error::KS_BASE64 did not decode to a non-empty keystore file"
+            exit 1
+          fi
+          chmod 600 "$KS_FILE"
+          echo "KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+
+          printf 'HISABKITAB_API_URL=%s\n' "$HISABKITAB_API_URL" > .env
+          chmod 600 .env
+
+      - name: Run unit tests
+        env:
+          HISAB_RELEASE_TAG: ${{ env.RELEASE_TAG }}
+          STORE_PASSWORD: ${{ secrets.KS_PASS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: ./gradlew testDebugUnitTest --no-build-cache --stacktrace
+
+      - name: Build signed release APKs
+        env:
+          HISAB_RELEASE_TAG: ${{ env.RELEASE_TAG }}
+          STORE_PASSWORD: ${{ secrets.KS_PASS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: ./gradlew assembleRelease --no-build-cache --stacktrace
+
+      - name: Remove temporary keystore and .env
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/hisabkitab-release.keystore" "$GITHUB_WORKSPACE/.env"
+
+      - name: Collect APKs
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          rm -rf release-assets
+          mkdir -p release-assets
+
+          for abi in armeabi-v7a arm64-v8a x86 x86_64 universal; do
+            src="app/build/outputs/apk/release/HisabKitab-${version}-${abi}.apk"
+            if [ ! -f "$src" ]; then
+              echo "::error::Missing expected APK: $src"
+              find app/build/outputs/apk/release -type f -name '*.apk' -print || true
+              exit 1
+            fi
+            cp "$src" release-assets/
+          done
+
+          (cd release-assets && sha256sum ./*.apk > SHA256SUMS.txt)
+          ls -lh release-assets
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Verify APK signatures
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          APKSIGNER="$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}/apksigner"
+          if [ ! -x "$APKSIGNER" ]; then
+            APKSIGNER="$(command -v apksigner || true)"
+          fi
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::Could not locate apksigner"
+            exit 1
+          fi
+
+          shopt -s nullglob
+          apks=(release-assets/*.apk)
+          if [ "${#apks[@]}" -ne 5 ]; then
+            echo "::error::Expected 5 APKs to verify, found ${#apks[@]}"
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            echo "Verifying $(basename "$apk")"
+            "$APKSIGNER" verify --verbose --print-certs "$apk"
+          done
+
+      - name: Upload release APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: hisabkitab-release-apks-${{ env.RELEASE_TAG }}
+          path: |
+            release-assets/*.apk
+            release-assets/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Attach APKs and checksums to GitHub Release
+        if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: HisabKitab ${{ github.ref_name }}
+          files: |
+            release-assets/*.apk
+            release-assets/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+          generate_release_notes: true

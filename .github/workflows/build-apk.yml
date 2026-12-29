@@ -37,12 +37,11 @@ jobs:
           KS_BASE64: ${{ secrets.KS_BASE64 }}
           KS_PASS: ${{ secrets.KS_PASS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           HISABKITAB_API_URL: ${{ secrets.HISABKITAB_API_URL }}
         run: |
           set -euo pipefail
           missing=0
-          for name in KS_BASE64 KS_PASS KEY_PASS KEY_ALIAS HISABKITAB_API_URL; do
+          for name in KS_BASE64 KS_PASS KEY_PASS HISABKITAB_API_URL; do
             if [ -z "${!name:-}" ]; then
               echo "::error::Missing required GitHub Actions secret: $name"
               missing=1
@@ -104,7 +103,7 @@ jobs:
           HISAB_RELEASE_TAG: ${{ env.RELEASE_TAG }}
           STORE_PASSWORD: ${{ secrets.KS_PASS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASS }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'lenadena' }}
         run: ./gradlew testDebugUnitTest --no-build-cache --stacktrace
 
       - name: Build signed release APKs
@@ -112,7 +111,7 @@ jobs:
           HISAB_RELEASE_TAG: ${{ env.RELEASE_TAG }}
           STORE_PASSWORD: ${{ secrets.KS_PASS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASS }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'lenadena' }}
         run: ./gradlew assembleRelease --no-build-cache --stacktrace
 
       - name: Remove temporary keystore and .env

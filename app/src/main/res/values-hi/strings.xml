@@ -231,9 +231,18 @@
     <string name="kb_preview_subtitle">अभी कुछ भी सेव नहीं हुआ है। INR में नए संपर्क और एंट्री जोड़ने की पुष्टि करें।</string>
     <string name="kb_stat_people">लोग</string>
     <string name="kb_stat_entries">एंट्री</string>
-    <string name="kb_stat_gave">आपने दिया</string>
-    <string name="kb_stat_got">आपको मिला</string>
-    <string name="kb_stat_books_fmt">%1$d बुक</string>
+    <string name="kb_stat_get">आपको मिलेगा</string>
+    <string name="kb_stat_give">आपको देना है</string>
+    <string name="kb_net_hint">ये वही कुल हैं जो Khatabook में “You will get” और “You will give” के रूप में दिखते हैं।</string>
+    <string name="kb_lifetime_fmt">अब तक का लेन-देन: आपने दिया %1$s, आपको मिला %2$s</string>
+    <plurals name="kb_entries_count">
+        <item quantity="one">%1$d एंट्री</item>
+        <item quantity="other">%1$d एंट्री</item>
+    </plurals>
+    <plurals name="kb_books_count">
+        <item quantity="one">%1$d बुक</item>
+        <item quantity="other">%1$d बुक</item>
+    </plurals>
     <string name="kb_reimport_note">मौजूदा और संपादित एंट्री नहीं बदली जाएंगी। केवल नई आईडी जोड़ी जाएंगी।</string>
     <string name="kb_confirm_import">इम्पोर्ट की पुष्टि करें</string>
     <string name="kb_saving">सेव हो रहा है…</string>

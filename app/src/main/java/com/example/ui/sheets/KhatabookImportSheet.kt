@@ -459,25 +459,44 @@ fun KhatabookImportSheet(
                                         )
                                     }
                                     HorizontalDivider(color = colors.border, thickness = 1.dp)
+                                    // Balances, not turnover: these two are the numbers Khatabook's
+                                    // home screen shows, so the user can verify the import.
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         StatBox(
-                                            label = stringResource(R.string.kb_stat_gave),
-                                            value = formatPaiseInr(data.totalGivePaise),
+                                            label = stringResource(R.string.kb_stat_get),
+                                            value = formatPaiseInr(data.netGetPaise),
                                             valueColor = colors.green,
                                             modifier = Modifier.weight(1f)
                                         )
                                         StatBox(
-                                            label = stringResource(R.string.kb_stat_got),
-                                            value = formatPaiseInr(data.totalGetPaise),
+                                            label = stringResource(R.string.kb_stat_give),
+                                            value = formatPaiseInr(data.netGivePaise),
                                             valueColor = colors.red,
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                     Text(
-                                        text = stringResource(R.string.kb_stat_books_fmt, data.booksCount),
+                                        text = stringResource(R.string.kb_net_hint),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textMuted
+                                    )
+                                    HorizontalDivider(color = colors.border, thickness = 1.dp)
+                                    Text(
+                                        text = stringResource(
+                                            R.string.kb_lifetime_fmt,
+                                            formatPaiseInr(data.totalGivePaise),
+                                            formatPaiseInr(data.totalGetPaise)
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.textMuted
+                                    )
+                                    Text(
+                                        text = context.resources.getQuantityString(
+                                            R.plurals.kb_books_count, data.booksCount, data.booksCount
+                                        ),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.textMuted
                                     )
@@ -524,7 +543,9 @@ fun KhatabookImportSheet(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${person.entryCount} ${stringResource(R.string.kb_stat_entries).lowercase()}",
+                                            text = context.resources.getQuantityString(
+                                                R.plurals.kb_entries_count, person.entryCount, person.entryCount
+                                            ),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.textMuted
                                         )

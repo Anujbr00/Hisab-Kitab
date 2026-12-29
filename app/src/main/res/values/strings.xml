@@ -231,9 +231,18 @@
     <string name="kb_preview_subtitle">Nothing is saved yet. Confirm to add new contacts and entries in INR.</string>
     <string name="kb_stat_people">People</string>
     <string name="kb_stat_entries">Entries</string>
-    <string name="kb_stat_gave">You gave</string>
-    <string name="kb_stat_got">You got</string>
-    <string name="kb_stat_books_fmt">%1$d book(s)</string>
+    <string name="kb_stat_get">You\'ll get</string>
+    <string name="kb_stat_give">You\'ll give</string>
+    <string name="kb_net_hint">These are the same totals Khatabook shows as “You will get” and “You will give”.</string>
+    <string name="kb_lifetime_fmt">All-time activity: you gave %1$s, you got %2$s</string>
+    <plurals name="kb_entries_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <plurals name="kb_books_count">
+        <item quantity="one">%1$d book</item>
+        <item quantity="other">%1$d books</item>
+    </plurals>
     <string name="kb_reimport_note">Existing and edited entries are kept untouched. Only new IDs will be added.</string>
     <string name="kb_confirm_import">Confirm import</string>
     <string name="kb_saving">Saving…</string>

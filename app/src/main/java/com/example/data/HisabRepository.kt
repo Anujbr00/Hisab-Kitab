@@ -110,6 +110,115 @@ class HisabRepository(
 
     suspend fun linkContact(person: String, publicId: String) = dao.linkContact(person, publicId) == 1
 
+    /**
+     * Copies cloud-social debts into this account's private Room ledger.
+     *
+     * A normal ledger sync is account-scoped, so a debt saved by one user is not visible in the
+     * other user's Room database. Shared debts use a separate cloud API; this method is the bridge
+     * between that API and the People/Person-detail screens. The cloud id is retained on the local
+     * row both for idempotent refreshes and to prevent a received row from being shared back.
+     *
+     * Returns the cloud IDs whose local state was committed. The caller uses this as the
+     * recipient-side delivery receipt; skipped records must not be acknowledged.
+     */
+    suspend fun syncSharedDebts(
+        cloudDebts: List<CloudDebt>,
+        connections: List<CloudConnection>,
+        myUserId: String,
+        account: String
+    ): Set<String> {
+        val db = requireNotNull(database)
+        return db.withTransaction {
+            val applied = mutableSetOf<String>()
+            val accepted = connections.filter {
+                it.status == "accepted" && it.userId.isNotBlank() && it.publicId.isNotBlank()
+            }
+            val people = dao.observePeople().first().toMutableList()
+            val debts = dao.observeDebts().first().toMutableList()
+
+            for (cloud in cloudDebts) {
+                if (cloud.id.isBlank()) continue
+                // Do not import a record unless it belongs to this user and an accepted contact.
+                val peerId = when {
+                    cloud.creditorUserId == myUserId && cloud.debtorUserId != myUserId -> cloud.debtorUserId
+                    cloud.debtorUserId == myUserId && cloud.creditorUserId != myUserId -> cloud.creditorUserId
+                    else -> null
+                } ?: continue
+                val connection = accepted.firstOrNull { it.userId == peerId } ?: continue
+                val existing = debts.firstOrNull {
+                    it.sharedPaymentId == cloud.id ||
+                        (account.isNotBlank() && sharedEntryId(account, it.id) == cloud.id) ||
+                        it.id == "shared_${cloud.id}"
+                }
+
+                if (cloud.status == "cancelled") {
+                    if (existing != null) {
+                        dao.deleteDebt(existing.id)
+                        debts.remove(existing)
+                    }
+                    applied.add(cloud.id)
+                    continue
+                }
+
+                val contact = people.firstOrNull {
+                    it.publicId.isNotBlank() && it.publicId.equals(connection.publicId, ignoreCase = true)
+                } ?: run {
+                    // A shared entry should still be visible if the recipient has not added the
+                    // contact locally yet. Only an accepted connection can create this profile.
+                    val name = connection.displayName.ifBlank { connection.publicId }
+                    PersonEntity(
+                        id = newUid("p"),
+                        name = name,
+                        verified = true,
+                        profileAvatarKey = profilePresetForName(name),
+                        publicId = connection.publicId.uppercase()
+                    ).also {
+                        dao.insertPerson(it)
+                        people.add(it)
+                    }
+                }
+
+                val localStatus = when {
+                    cloud.status == "confirmed" -> "confirmed"
+                    cloud.status == "disputed" -> "pending"
+                    // Manually sharing an already confirmed private entry must not unexpectedly
+                    // make its balance pending. New shared entries start pending and are confirmed
+                    // here when the other person confirms the cloud record.
+                    existing != null && cloud.createdByMe && existing.verifiedStatus == "confirmed" -> "confirmed"
+                    else -> "pending"
+                }
+                val local = DebtEntity(
+                    id = existing?.id ?: "shared_${cloud.id}",
+                    personId = contact.id,
+                    dir = if (cloud.creditorUserId == myUserId) "they_owe" else "i_owe",
+                    amount = cloud.amountMinor / 100.0,
+                    date = cloud.entryDate.ifBlank { existing?.date ?: todayIso() },
+                    note = cloud.note,
+                    method = existing?.method ?: "UPI",
+                    verifiedStatus = localStatus,
+                    createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                    currencyCode = cloud.currencyCode.ifBlank { existing?.currencyCode.orEmpty() },
+                    paymentCurrency = existing?.paymentCurrency.orEmpty(),
+                    paymentAmount = existing?.paymentAmount ?: 0.0,
+                    sharedPaymentId = cloud.id,
+                    allocationJson = existing?.allocationJson.orEmpty()
+                )
+
+                if (existing == null) {
+                    dao.insertDebt(local)
+                    debts.add(local)
+                } else if (existing != local) {
+                    dao.insertDebt(local)
+                    debts[debts.indexOf(existing)] = local
+                }
+                // The transaction has committed only when this function returns. Do not add the
+                // ID before the insert/update: a failed Room write must not produce a receipt.
+                applied.add(cloud.id)
+            }
+            applied
+        }
+    }
+
     // People
     suspend fun addPerson(
         name: String,

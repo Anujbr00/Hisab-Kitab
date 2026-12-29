@@ -33,6 +33,8 @@ import com.example.data.newUid
 import com.example.data.profilePresetForName
 import com.example.data.todayIso
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +50,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class ToastMessage(
     val id: Long = System.currentTimeMillis(),
@@ -272,6 +275,46 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
 
     private val _cloudSocial = MutableStateFlow(CloudSocialState())
     val cloudSocial: StateFlow<CloudSocialState> = _cloudSocial.asStateFlow()
+    private val cloudSocialRefreshGate = kotlinx.coroutines.sync.Mutex()
+    private var cloudSocialRefreshPending = false
+    private val cloudSocialRefreshNeeded = AtomicBoolean(true)
+    private val cloudEventsConnected = AtomicBoolean(false)
+    private val acknowledgedInboxItems = mutableSetOf<String>()
+
+    /**
+     * A POST success only means the server stored the entry. Keep checking its receipt until the
+     * other user's app has acknowledged it; `opened_at` is also accepted because the backend
+     * back-fills `delivered_at` on open.
+     */
+    private fun hasUndeliveredOutgoingEntries(): Boolean {
+        val state = _cloudSocial.value
+        return state.sharedDebts.any { it.createdByMe && !it.delivery.isDelivered } ||
+            state.sharedSettlements.any { it.createdByMe && !it.delivery.isDelivered }
+    }
+
+    private fun shouldAcknowledgeInboxItem(
+        item: com.example.data.CloudInboxItem,
+        cloudDebtIds: Set<String>,
+        cloudSettlementIds: Set<String>,
+        mergedDebtIds: Set<String>?,
+        settlementsLoaded: Boolean
+    ): Boolean {
+        if (item.delivery.isDelivered) return false
+        val type = item.itemType.lowercase()
+        val subjectType = item.subjectType.lowercase()
+        val isDebt = type.contains("debt") || subjectType.contains("debt") || item.subjectId in cloudDebtIds
+        val isSettlement = type.contains("settlement") || subjectType.contains("settlement") ||
+            item.subjectId in cloudSettlementIds
+        return when {
+            isDebt && isSettlement -> false
+            isDebt -> item.subjectId in mergedDebtIds.orEmpty()
+            // A settlement is visible in Cloud Social once its list fetch succeeds. Unlike a
+            // debt, it is not automatically copied into the Room ledger by this refresh.
+            isSettlement -> settlementsLoaded && item.subjectId in cloudSettlementIds
+            // Preserve the existing receipt behavior for connection/reminder inbox items.
+            else -> true
+        }
+    }
 
     fun clearCloudLookup() {
         _cloudSocial.update { it.copy(lookupQuery = "", lookingUp = false, lookupResult = null, lookupError = null) }
@@ -280,28 +323,98 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     fun refreshCloudSocial() {
         if (repo.ledgerSync == null) return
         viewModelScope.launch {
-            val token = repo.prefs.sessionToken() ?: return@launch
-            val myUserId = repo.prefs.accountFlow.first()
-            _cloudSocial.update { it.copy(busy = true) }
+            // SSE, manual refreshes and the fallback poll can arrive together. Only one request
+            // set may run; a newer event requests one immediate follow-up instead of being lost.
+            if (!cloudSocialRefreshGate.tryLock()) {
+                cloudSocialRefreshPending = true
+                return@launch
+            }
+            cloudSocialRefreshPending = false
+            var refreshCompleted = false
             try {
-                val conns = runCatching { com.example.data.CloudSocialApi.getConnections(token) }.getOrNull()
-                val debts = runCatching { com.example.data.CloudSocialApi.getDebts(token, myUserId) }.getOrNull()
-                val settlements = runCatching { com.example.data.CloudSocialApi.getSettlements(token, myUserId) }.getOrNull()
-                val inbox = runCatching { com.example.data.CloudSocialApi.getInbox(token) }.getOrNull()
-                inbox?.filter { it.state == "new" }?.forEach { item ->
-                    runCatching { com.example.data.CloudSocialApi.markDelivered(token, item.id) }
-                }
-                _cloudSocial.update { s ->
-                    s.copy(
-                        connections = conns ?: s.connections,
-                        sharedDebts = debts ?: s.sharedDebts,
-                        sharedSettlements = settlements ?: s.sharedSettlements,
-                        inboxItems = inbox ?: s.inboxItems,
-                        busy = false
-                    )
+                val token = repo.prefs.sessionToken() ?: return@launch
+                val myUserId = repo.prefs.accountFlow.first()
+                _cloudSocial.update { it.copy(busy = true) }
+                coroutineScope {
+                    // These are independent reads; running them together keeps the fallback poll
+                    // close to the backend's SSE latency instead of adding four network waits.
+                    val connsRequest = async {
+                        runCatching { com.example.data.CloudSocialApi.getConnections(token) }
+                    }
+                    val debtsRequest = async {
+                        runCatching { com.example.data.CloudSocialApi.getDebts(token, myUserId) }
+                    }
+                    val settlementsRequest = async {
+                        runCatching { com.example.data.CloudSocialApi.getSettlements(token, myUserId) }
+                    }
+                    val inboxRequest = async {
+                        runCatching { com.example.data.CloudSocialApi.getInbox(token) }
+                    }
+                    val conns = connsRequest.await().getOrNull()
+                    val debts = debtsRequest.await().getOrNull()
+                    val settlements = settlementsRequest.await().getOrNull()
+                    val inbox = inboxRequest.await().getOrNull()
+                    var refreshFailed = conns == null || debts == null || settlements == null ||
+                        inbox == null || myUserId.isBlank()
+                    val cloudDebtIds = debts.orEmpty().mapTo(mutableSetOf()) { it.id }
+                    val cloudSettlementIds = settlements.orEmpty().mapTo(mutableSetOf()) { it.id }
+                    var mergedDebtIds: Set<String>? = null
+                    if (conns != null && debts != null && myUserId.isNotBlank()) {
+                        // Materialize shared debts locally as well as showing them in Cloud Social.
+                        // accountFlow contains the cloud user ID, so myUserId is also the account
+                        // scope used by sharedEntryId for the creator's original local row.
+                        try {
+                            mergedDebtIds = repo.syncSharedDebts(debts, conns, myUserId, myUserId)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // Keep the social state usable, but do not acknowledge an entry whose
+                            // local merge failed; the next refresh will retry both merge and receipt.
+                            mergedDebtIds = null
+                            refreshFailed = true
+                        }
+                    }
+                    // Publish the fetched state first, then acknowledge only entries that are
+                    // actually available locally (debts) or in Cloud Social (settlements).
+                    _cloudSocial.update { s ->
+                        s.copy(
+                            connections = conns ?: s.connections,
+                            sharedDebts = debts ?: s.sharedDebts,
+                            sharedSettlements = settlements ?: s.sharedSettlements,
+                            inboxItems = inbox ?: s.inboxItems,
+                            busy = false
+                        )
+                    }
+                    inbox?.filter { it.state == "new" }?.forEach { item ->
+                        val acknowledgementKey = "$myUserId/${item.id}"
+                        if (acknowledgementKey !in acknowledgedInboxItems &&
+                            shouldAcknowledgeInboxItem(
+                                item, cloudDebtIds, cloudSettlementIds, mergedDebtIds, settlements != null
+                            )
+                        ) {
+                            try {
+                                com.example.data.CloudSocialApi.markDelivered(token, item.id)
+                                acknowledgedInboxItems.add(acknowledgementKey)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                // A failed receipt is retried on the next refresh; the entry remains
+                                // pending on the sender until the backend returns delivered_at.
+                                refreshFailed = true
+                            }
+                        }
+                    }
+                    cloudSocialRefreshNeeded.set(refreshFailed)
+                    refreshCompleted = true
                 }
             } finally {
+                if (!refreshCompleted) cloudSocialRefreshNeeded.set(true)
                 _cloudSocial.update { it.copy(busy = false) }
+                cloudSocialRefreshGate.unlock()
+                if (cloudSocialRefreshPending) {
+                    cloudSocialRefreshPending = false
+                    refreshCloudSocial()
+                }
             }
         }
     }
@@ -524,17 +637,60 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                 }
             }
             viewModelScope.launch {
-                refreshCloudSocial()
                 while (true) {
                     val token = repo.prefs.sessionToken()
                     if (token != null) {
-                        runCatching {
-                            com.example.data.AccountApi.streamEvents(token) {
-                                refreshCloudSocial()
-                            }
+                        cloudEventsConnected.set(false)
+                        // Catch up after a reconnect as well as on the first connection; events
+                        // emitted while the stream was down cannot be recovered from the stream.
+                        refreshCloudSocial()
+                        try {
+                            com.example.data.AccountApi.streamEvents(
+                                token = token,
+                                onEvent = { refreshCloudSocial() },
+                                onConnectionState = { connected ->
+                                    cloudEventsConnected.set(connected)
+                                    if (connected) refreshCloudSocial()
+                                }
+                            )
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // The poll loop below takes over until the next reconnect.
                         }
                     }
+                    cloudEventsConnected.set(false)
                     kotlinx.coroutines.delay(10_000)
+                }
+            }
+            // With a healthy SSE stream, incoming changes need no periodic HTTP poll. Keep the
+            // fallback for a disconnected stream, a failed refresh, or an outgoing entry awaiting
+            // its recipient receipt. Once all three clear, polling stops.
+            viewModelScope.launch {
+                while (true) {
+                    delay(CLOUD_SOCIAL_POLL_MS)
+                    if (repo.prefs.sessionToken() != null &&
+                        (!cloudEventsConnected.get() || cloudSocialRefreshNeeded.get() ||
+                            hasUndeliveredOutgoingEntries())
+                    ) {
+                        refreshCloudSocial()
+                    }
+                }
+            }
+            // Retry queued shares independently of the 30-second full ledger sync. Otherwise an
+            // entry created offline could wait an extra 30 seconds after connectivity returns.
+            viewModelScope.launch {
+                val sync = repo.ledgerSync ?: return@launch
+                while (true) {
+                    delay(CLOUD_SOCIAL_POLL_MS)
+                    if (repo.prefs.sessionToken() == null) continue
+                    try {
+                        sync.sendQueued()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // The queue is intentionally retained; retry again on the next tick.
+                    }
                 }
             }
         }
@@ -807,6 +963,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         const val RESEND_COOLDOWN_MS = 60_000L
         const val EMAIL_VERIFIED_MESSAGE = "Email verified. Sign in to continue."
         const val NEW_CODE_SENT_MESSAGE = "A new code has been sent. Only the newest code works."
+        const val CLOUD_SOCIAL_POLL_MS = 5_000L
     }
 
     fun signOut() = viewModelScope.launch {
@@ -888,6 +1045,27 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         showToast("Expense deleted") { repo.addExpense(old) }
     }
 
+    private suspend fun acceptedConnectionFor(person: PersonEntity): com.example.data.CloudConnection? {
+        if (repo.ledgerSync == null || !person.verified || person.publicId.isBlank()) return null
+        val matches = { connections: List<com.example.data.CloudConnection> ->
+            connections.firstOrNull {
+                it.status == "accepted" && it.publicId.equals(person.publicId, ignoreCase = true)
+            }
+        }
+        matches(_cloudSocial.value.connections)?.let { return it }
+
+        val token = repo.prefs.sessionToken() ?: return null
+        val fresh = try {
+            com.example.data.CloudSocialApi.getConnections(token)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        _cloudSocial.update { it.copy(connections = fresh) }
+        return matches(fresh)
+    }
+
     fun saveDebt(
         personId: String,
         dir: String,
@@ -897,9 +1075,12 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         method: String
     ) = viewModelScope.launch {
         val person = uiState.value.people.find { it.id == personId } ?: return@launch
-        val status = "confirmed"
+        // A verified person with an accepted connection represents a shared ledger, not just a
+        // private contact. Save locally first-class as pending and queue the same entry to the
+        // other user; if the network is unavailable the share queue retains it for retry.
+        val connection = acceptedConnectionFor(person)
         val debt = DebtEntity(
-                currencyCode = uiState.value.prefs.currency.code,
+            currencyCode = uiState.value.prefs.currency.code,
             id = newUid("d"),
             personId = personId,
             dir = dir,
@@ -907,10 +1088,27 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             date = date.ifBlank { todayIso() },
             note = note.trim(),
             method = method,
-            verifiedStatus = status
+            verifiedStatus = if (connection == null) "confirmed" else "pending"
         )
         repo.addDebt(debt)
-        showToast("Saved to your private ledger") { repo.deleteDebt(debt.id) }
+        if (connection == null) {
+            showToast("Saved to your private ledger") { repo.deleteDebt(debt.id) }
+        } else {
+            try {
+                val sharedMinor = shareEntryNow(debt, connection)
+                if (sharedMinor == null) {
+                    showToast("Could not share this entry")
+                } else {
+                    showToast("Saved and shared with ${connection.displayName}")
+                    refreshCloudSocial()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                showToast("Saved; entry will be shared when connected")
+            }
+        }
+        syncLedger()
     }
 
     fun recordRepayment(payment: DebtEntity) {
@@ -921,8 +1119,50 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     }
 
     fun verifyDebt(debtId: String) = viewModelScope.launch {
+        val debt = uiState.value.debts.find { it.id == debtId } ?: return@launch
+        val account = repo.prefs.accountFlow.first()
+        val cloudId = debt.sharedPaymentId.ifBlank {
+            if (account.isBlank()) "" else com.example.data.sharedEntryId(account, debt.id)
+        }
+        val shared = _cloudSocial.value.sharedDebts.firstOrNull { it.id == cloudId }
+        if (shared == null && debt.sharedPaymentId.isNotBlank()) {
+            showToast("Shared entry will update when connected")
+            return@launch
+        }
+        if (shared != null) {
+            when (shared.status) {
+                "cancelled" -> {
+                    showToast("This shared entry was cancelled")
+                    return@launch
+                }
+                "disputed" -> {
+                    showToast("Review the shared entry before verifying")
+                    return@launch
+                }
+                "pending" -> {
+                    if (shared.createdByMe) {
+                        showToast("Waiting for the other person to confirm")
+                        return@launch
+                    }
+                    val token = repo.prefs.sessionToken()
+                    if (token == null) {
+                        showToast("Sign in to confirm this shared entry")
+                        return@launch
+                    }
+                    try {
+                        com.example.data.CloudSocialApi.actOnDebt(token, shared.id, "confirm")
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        showToast(e.message ?: "Could not confirm shared entry")
+                        return@launch
+                    }
+                }
+            }
+        }
         repo.verifyDebt(debtId)
         showToast("Verified! Home balance updated.")
+        if (shared != null) refreshCloudSocial()
     }
 
     fun updateDebt(updated: DebtEntity) = viewModelScope.launch {
@@ -977,7 +1217,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     fun linkContact(person: PersonEntity, connection: com.example.data.CloudConnection) {
         viewModelScope.launch {
             if (connection.status != "accepted" || connection.publicId.isBlank()) return@launch
-            showToast(if (repo.linkContact(person.id, connection.publicId)) "Linked. Your history stays private."
+            showToast(if (repo.linkContact(person.id, connection.publicId)) "Linked. New entries will be shared."
                 else "This account is already linked to a contact.")
         }
     }
@@ -993,37 +1233,57 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
     }
 
+    /** Queues and sends one entry, returning its minor units (or null for an invalid repayment). */
+    private suspend fun shareEntryNow(
+        entry: DebtEntity,
+        connection: com.example.data.CloudConnection
+    ): Long? {
+        val account = repo.prefs.accountFlow.first()
+        val sync = repo.ledgerSync ?: throw java.io.IOException("Sign in to share entries.")
+        val currency = com.example.data.AppCurrency.entries.find { it.code == entry.currencyCode }
+            ?: uiState.value.prefs.currency
+        val settlement = entry.dir.endsWith("returned")
+        // Reuse the id on subsequent attempts. This makes automatic and manual sharing idempotent.
+        val requestId = entry.sharedPaymentId.ifBlank { com.example.data.sharedEntryId(account, entry.id) }
+        var minor = com.example.data.minorUnits(entry.amount).coerceAtLeast(1L)
+        if (settlement && entry.allocationJson.isNotBlank()) {
+            val allocations = org.json.JSONObject(entry.allocationJson)
+            val shared = _cloudSocial.value.sharedDebts.filter { it.status == "confirmed" &&
+                it.currencyCode == currency.code && connection.userId in listOf(it.creditorUserId, it.debtorUserId) }
+                .map { it.id }.toSet()
+            minor = allocations.keys().asSequence()
+                .filter { com.example.data.sharedEntryId(account, it) in shared }
+                .sumOf { allocations.getLong(it) }
+            if (minor == 0L) return null
+        }
+        val body = org.json.JSONObject().put("id", requestId).put("counterparty_user_id", connection.userId)
+            .put("amount_minor", minor).put("currency_code", currency.code)
+        if (settlement) body.put("i_am_payer", entry.dir == "i_returned").put("paid_on", entry.date)
+        else body.put("i_am_creditor", entry.dir == "they_owe").put("entry_date", entry.date)
+        if (!settlement && entry.note.isNotBlank()) body.put("note", entry.note)
+        sync.queueShare(if (settlement) "cloud/settlements" else "cloud/debts", body)
+        // Mark the row before sending so an offline failure cannot leave an editable, unguarded
+        // copy that could later be shared a second time.
+        repo.addDebt(entry.copy(sharedPaymentId = requestId))
+        sync.sendQueued()
+        return minor
+    }
+
     fun shareEntry(entry: DebtEntity, connection: com.example.data.CloudConnection) {
         viewModelScope.launch {
-            val account = repo.prefs.accountFlow.first()
-            val sync = repo.ledgerSync ?: return@launch
-            val currency = com.example.data.AppCurrency.entries.find { it.code == entry.currencyCode } ?: return@launch
-            val settlement = entry.dir.endsWith("returned")
-            val requestId = com.example.data.sharedEntryId(account, entry.id)
-            var minor = com.example.data.minorUnits(entry.amount)
-            if (settlement && entry.allocationJson.isNotBlank()) {
-                val allocations = org.json.JSONObject(entry.allocationJson)
-                val shared = _cloudSocial.value.sharedDebts.filter { it.status == "confirmed" &&
-                    it.currencyCode == currency.code && connection.userId in listOf(it.creditorUserId, it.debtorUserId) }
-                    .map { it.id }.toSet()
-                minor = allocations.keys().asSequence().filter { com.example.data.sharedEntryId(account, it) in shared }
-                    .sumOf { allocations.getLong(it) }
-                if (minor == 0L) {
-                    showToast("No confirmed shared entries in this repayment")
-                    return@launch
-                }
-            }
-            val body = org.json.JSONObject().put("id", requestId).put("counterparty_user_id", connection.userId)
-                .put("amount_minor", minor).put("currency_code", currency.code)
-            if (settlement) body.put("i_am_payer", entry.dir == "i_returned").put("paid_on", entry.date)
-            else body.put("i_am_creditor", entry.dir == "they_owe").put("entry_date", entry.date)
-            if (!settlement && entry.note.isNotBlank()) body.put("note", entry.note)
-            sync.queueShare(if (settlement) "cloud/settlements" else "cloud/debts", body)
             try {
-                sync.sendQueued()
-                refreshCloudSocial()
-                showToast("Shared ${currency.code} ${minor / 100.0} with ${connection.displayName}")
-            } catch (e: java.io.IOException) {
+                val minor = shareEntryNow(entry, connection)
+                if (minor == null) {
+                    showToast("No confirmed shared entries in this repayment")
+                } else {
+                    val currency = com.example.data.AppCurrency.entries.find { it.code == entry.currencyCode }
+                        ?: uiState.value.prefs.currency
+                    refreshCloudSocial()
+                    showToast("Shared ${currency.code} ${minor / 100.0} with ${connection.displayName}")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 showToast("Saved to share when connected")
             }
         }

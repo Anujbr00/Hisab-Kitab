@@ -44,29 +44,39 @@ internal open class AccountClient(private val baseUrl: String) {
         return "$apiBase/$path"
     }
 
-    suspend fun streamEvents(token: String, onEvent: suspend (String) -> Unit) = withContext(Dispatchers.IO) {
-        val url = resolveUrl("cloud/events")
-        val req = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer $token")
-            .header("Accept", "text/event-stream")
-            .build()
-        sseClient.newCall(req).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw AccountError(response.code, "Event stream closed (${response.code}).")
-            }
-            val source = response.body?.source() ?: return@use
-            var eventName = ""
-            while (!source.exhausted()) {
-                val line = source.readUtf8Line() ?: break
-                if (line.startsWith("event:")) {
-                    eventName = line.removePrefix("event:").trim()
-                } else if (line.isEmpty() && eventName.isNotEmpty()) {
-                    val ev = eventName
-                    eventName = ""
-                    onEvent(ev)
+    suspend fun streamEvents(
+        token: String,
+        onEvent: suspend (String) -> Unit,
+        onConnectionState: (Boolean) -> Unit = {}
+    ) = withContext(Dispatchers.IO) {
+        try {
+            val url = resolveUrl("cloud/events")
+            val req = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "text/event-stream")
+                .build()
+            sseClient.newCall(req).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw AccountError(response.code, "Event stream closed (${response.code}).")
+                }
+                onConnectionState(true)
+                val source = response.body?.source() ?: return@use
+                var eventName = ""
+                while (!source.exhausted()) {
+                    val line = source.readUtf8Line() ?: break
+                    if (line.startsWith("event:")) {
+                        eventName = line.removePrefix("event:").trim()
+                    } else if (line.isEmpty() && eventName.isNotEmpty()) {
+                        val ev = eventName
+                        eventName = ""
+                        onEvent(ev)
+                    }
                 }
             }
+        } finally {
+            // The fallback poll must resume as soon as the stream closes or reconnects fail.
+            onConnectionState(false)
         }
     }
 

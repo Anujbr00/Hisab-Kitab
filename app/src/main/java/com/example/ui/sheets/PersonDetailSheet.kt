@@ -427,7 +427,12 @@ fun PersonDetailSheet(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.textMuted
                                 )
-                                if (linked) androidx.compose.material3.TextButton(onClick = { onShare(debt) }) { Text("Share this entry") }
+                                val alreadyShared = debt.sharedPaymentId.isNotBlank() || debt.id in sharedEntryIds
+                                if (linked && !alreadyShared) {
+                                    androidx.compose.material3.TextButton(onClick = { onShare(debt) }) {
+                                        Text("Share this entry")
+                                    }
+                                }
                                 if (debt.paymentCurrency.isNotBlank()) Text("Paid ${debt.paymentCurrency} ${debt.paymentAmount}")
                                 if (isPending) {
                                     Spacer(modifier = Modifier.height(8.dp))

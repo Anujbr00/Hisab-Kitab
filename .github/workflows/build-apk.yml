@@ -1,26 +1,28 @@
 name: Build Signed Release APKs
 
 on:
+  release:
+    types: [published]
   push:
     tags:
       - 'v*'
+      - 'V*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version tag to build (e.g. v1.2.0)'
-        required: false
-        default: 'v1.1.0'
+        description: 'Release tag to build (e.g. v1.2.0)'
+        required: true
         type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: build-apk-${{ github.ref }}
+  group: release-apk-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
-  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v1.1.0' }}
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
   ANDROID_PLATFORM: 'android-37.0'
   ANDROID_BUILD_TOOLS: '37.0.0'
 
@@ -31,8 +33,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
 
-      - name: Validate required secrets and version tag
+      - name: Validate required secrets and release tag
         env:
           KS_BASE64: ${{ secrets.KS_BASE64 }}
           KS_PASS: ${{ secrets.KS_PASS }}
@@ -51,10 +55,18 @@ jobs:
             echo "Add the missing secrets in Settings -> Secrets and variables -> Actions."
             exit 1
           fi
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::RELEASE_TAG must look like v1.2.3, got: $RELEASE_TAG"
+          if [[ ! "$RELEASE_TAG" =~ ^[vV]?([0-9]+)\.([0-9]+)\.([0-9]+)([-+].*)?$ ]]; then
+            echo "::error::Release tag must contain a version like v1.2.3, got: $RELEASE_TAG"
             exit 1
           fi
+          version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
+          IFS=. read -r major minor patch <<< "$version"
+          if (( major > 999 || minor > 999 || patch > 999 )); then
+            echo "::error::Version parts must be between 0 and 999, got: $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "HISAB_RELEASE_TAG=v$version" >> "$GITHUB_ENV"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -114,7 +126,6 @@ jobs:
 
       - name: Run unit tests
         env:
-          HISAB_RELEASE_TAG: ${{ env.RELEASE_TAG }}
           STORE_PASSWORD: ${{ secrets.KS_PASS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASS }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'lenadena' }}
@@ -122,7 +133,6 @@ jobs:
 
       - name: Build signed release APKs
         env:
-          HISAB_RELEASE_TAG: ${{ env.RELEASE_TAG }}
           STORE_PASSWORD: ${{ secrets.KS_PASS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASS }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'lenadena' }}
@@ -136,12 +146,11 @@ jobs:
       - name: Collect APKs
         run: |
           set -euo pipefail
-          version="${RELEASE_TAG#v}"
           rm -rf release-assets
           mkdir -p release-assets
 
           for abi in armeabi-v7a arm64-v8a x86 x86_64 universal; do
-            src="app/build/outputs/apk/release/HisabKitab-${version}-${abi}.apk"
+            src="app/build/outputs/apk/release/HisabKitab-${VERSION}-${abi}.apk"
             if [ ! -f "$src" ]; then
               echo "::error::Missing expected APK: $src"
               find app/build/outputs/apk/release -type f -name '*.apk' -print || true
@@ -149,6 +158,10 @@ jobs:
             fi
             cp "$src" release-assets/
           done
+
+          # Stable asset name used by the in-app update checker.
+          cp "app/build/outputs/apk/release/HisabKitab-${VERSION}-universal.apk" \
+            "release-assets/HisabKitab-${RELEASE_TAG}.apk"
 
           (cd release-assets && sha256sum ./*.apk > SHA256SUMS.txt)
           ls -lh release-assets
@@ -169,8 +182,8 @@ jobs:
 
           shopt -s nullglob
           apks=(release-assets/*.apk)
-          if [ "${#apks[@]}" -ne 5 ]; then
-            echo "::error::Expected 5 APKs to verify, found ${#apks[@]}"
+          if [ "${#apks[@]}" -ne 6 ]; then
+            echo "::error::Expected 6 APKs to verify, found ${#apks[@]}"
             exit 1
           fi
           for apk in "${apks[@]}"; do
@@ -188,13 +201,11 @@ jobs:
           if-no-files-found: error
 
       - name: Attach APKs and checksums to GitHub Release
-        if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: HisabKitab ${{ github.ref_name }}
+          tag_name: ${{ env.RELEASE_TAG }}
           files: |
             release-assets/*.apk
             release-assets/SHA256SUMS.txt
           fail_on_unmatched_files: true
-          generate_release_notes: true
+          overwrite_files: true

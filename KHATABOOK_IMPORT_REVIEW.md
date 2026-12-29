@@ -405,3 +405,44 @@ distinguishing signal is the person rows: if they do not sum to Khatabook's bala
 `live()` filter (`khatabook-import.js:70`) is letting soft-deleted/revision transaction rows
 through — see finding 2 and 13. That case needs one captured payload to confirm the delete-flag
 field name.
+
+---
+
+## 17. Backend contract check (`docs.md`, hisabkitaab v0.3.4 / commit `11e84db`)
+
+The import does not call the backend directly — it writes Room rows, and `LedgerSync.synchronize()`
+pushes them as the generic escape hatch entity type. Checked row by row against the documented
+contract:
+
+| Contract rule (docs.md) | Import behaviour | Verdict |
+|---|---|---|
+| §11.2 `android_ledger_entry`: `table` lowercase snake_case ≤ 64, envelope `id` = `"<table>/<row.id>"` | only `people` / `debts` written; `LedgerSync.kt:215-219` builds `"$table/$id"` | ✅ |
+| §11.2 `payload.id == envelope id` | `put("id", key)` — same `key` | ✅ |
+| §11.2 a new entity must send `base_revision: 0` | `base()` returns `Base(0, null)` for rows with no `mobile_sync` entry, so freshly imported rows push with 0 | ✅ |
+| §11.2 batch 1–200 changes | `changes.chunked(16)` (`LedgerSync.kt:220`) | ✅ |
+| §11.2 single change payload ≤ 64 KB (`PAYLOAD_TOO_LARGE`) | unbounded note **was** possible → now clamped (§22 limit) | ✅ after fix |
+| §9.5/§8.5 `direction` ∈ `gave`/`got`, `amount_minor > 0` | `they_owe`/`i_owe` + `amountPaise > 0`, `minorUnits()` rounds HALF_UP | ✅ |
+| §8.5 dates `YYYY-MM-DD`, currencies `INR`/`USD`/`EUR`/`GBP` | `normalizeDate` returns ISO or today; `currencyCode = "INR"` | ✅ |
+| §11.2 `person` payload: `display_name` ≤ 80 | **was** verbatim Khatabook name → now clamped | ✅ after fix |
+| §22 cloud note ≤ 1000 (`NOTE_TOO_LONG` / `INVALID_DEBT`) | **was** verbatim Khatabook description → now clamped | ✅ after fix |
+
+Two consequences worth stating explicitly:
+
+1. **`android_ledger_entry` rows are stored and returned verbatim** — the backend applies no field
+   validation to them. So every finding in this document (sign flip, 1970 dates, empty contacts,
+   duplicate rows) becomes *permanent replicated state*: it is pushed to the cloud, pulled by every
+   other device (`LedgerSync.write` with `CONFLICT_REPLACE`), and re-import cannot repair it because
+   imports use `INSERT OR IGNORE`. The client is the only line of defence here — which is why #2,
+   #4 and #5 matter more than their severity labels suggest.
+
+2. **The typed entities are stricter than the path the app uses.** `person` / `local_debt` have
+   documented required fields and limits (§11.2), and `cloud/debts` rejects `note > 1000`
+   (`INVALID_DEBT`). Nothing enforces those today because the Android client pushes
+   `android_ledger_entry`, but any future migration to the typed entities (or sharing an imported
+   entry with a connection via `cloud/debts`) would surface them instantly. Hence the clamps added
+   in `KhatabookImportParser.MAX_NAME_CHARS` / `MAX_NOTE_CHARS` and the new
+   `clampsNameAndNoteToBackendDocumentedLimits` test.
+
+Related gap outside the import (not fixed here): `CloudSocial.createDebt` / `createSettlement`
+push `note.trim()` with no `take(1000)` (`CloudSocial.kt:193,211,264,278`), so a long note from any
+source is rejected by the server at share time. Same one-line clamp belongs there.

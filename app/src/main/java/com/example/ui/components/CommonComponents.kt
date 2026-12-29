@@ -673,7 +673,7 @@ fun UndoToastBanner(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, "Dismiss", tint = HisabTheme.colors.primaryButtonFg)
+                        Icon(Icons.Filled.Close, stringResource(R.string.dismiss_toast), tint = HisabTheme.colors.primaryButtonFg)
                     }
                 }
             }

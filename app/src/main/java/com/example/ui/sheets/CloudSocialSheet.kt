@@ -59,6 +59,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import com.example.data.CloudConnection
 import com.example.data.formatDisplayDate
 import com.example.data.formatInr
@@ -307,7 +309,7 @@ fun CloudSocialSheet(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = { onLookup(searchQuery) },
-                                        enabled = !socialState.busy && searchQuery.isNotBlank(),
+                                        enabled = !socialState.busy && !socialState.lookingUp && searchQuery.isNotBlank(),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = colors.primaryButtonBg,
                                             contentColor = colors.primaryButtonFg
@@ -323,7 +325,7 @@ fun CloudSocialSheet(
                                 }
                                 socialState.lookupResult?.takeIf { socialState.lookupQuery == searchQuery.trim() }?.let { user ->
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    ConnectionMotion(user.userId, Modifier.size(46.dp))
+                                    ConnectionMotion(user.userId, Modifier.size(46.dp).clip(CircleShape))
                                     Text(
                                         text = "${user.displayName} (${user.publicId})",
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -360,11 +362,11 @@ fun CloudSocialSheet(
                                         var actionsOpen by remember(conn.id) { mutableStateOf(false) }
                                         Box {
                                             IconButton(onClick = { actionsOpen = true }) {
-                                                Icon(Icons.Outlined.MoreVert, "Actions for ${conn.displayName}")
+                                                Icon(Icons.Outlined.MoreVert, stringResource(R.string.contact_actions, conn.displayName.ifBlank { conn.publicId }))
                                             }
                                             DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
-                                                listOf("Add shared debt" to false, "Record settlement" to true).forEach { (label, settlement) ->
-                                                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                                                listOf(R.string.add_shared_debt to false, R.string.record_settlement to true).forEach { (label, settlement) ->
+                                                    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
                                                         actionsOpen = false
                                                         sendIsSettlement = settlement
                                                         sendTarget = conn
@@ -613,8 +615,9 @@ fun CloudSocialSheet(
 @Composable
 private fun SocialSkeleton() {
     val colors = HisabTheme.colors
+    val description = stringResource(R.string.lookup_loading)
     Column(
-        Modifier.fillMaxWidth().semantics { contentDescription = "Loading inbox" },
+        Modifier.fillMaxWidth().semantics { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Spacer(Modifier.fillMaxWidth().height(72.dp).background(colors.card2, RoundedCornerShape(12.dp)))

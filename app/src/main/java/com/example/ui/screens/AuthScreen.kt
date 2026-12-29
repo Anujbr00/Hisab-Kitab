@@ -112,9 +112,10 @@ fun AuthScreen(
     var checkingServer by remember { mutableStateOf(false) }
     var serverStatus by remember { mutableStateOf("") }
 
-    val submitAction = {
+    val submitAction = submit@{
+        if (isLoading) return@submit
         focusManager.clearFocus()
-        if (isLoading) Unit else if (isSignUp) {
+        if (isSignUp) {
             onCreateAccount(fullName, email, password, confirmPassword)
         } else {
             onSignIn(email, password)
@@ -344,7 +345,7 @@ fun AuthScreen(
                                 inputTestTag = "auth_confirm_password_input"
                             )
                             Text(
-                                text = if (password.length >= 8) "✓  Minimum length met" else stringResource(R.string.auth_hint_password_length),
+                                text = if (password.length >= 8) stringResource(R.string.password_length_met) else stringResource(R.string.auth_hint_password_length),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textMuted,
                                 modifier = Modifier.padding(start = 4.dp)

@@ -596,7 +596,7 @@ fun SettingsScreen(
                         }) {
                             Icon(
                                 if (colors.isDark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
-                                contentDescription = if (colors.isDark) "Switch to light theme" else "Switch to dark theme",
+                                contentDescription = stringResource(if (colors.isDark) R.string.switch_light else R.string.switch_dark),
                                 tint = colors.text,
                                 modifier = Modifier.size(22.dp).rotate(rotation - if (colors.isDark) 180f else 0f)
                             )

@@ -147,4 +147,16 @@
     <string name="qr_permission_body">QR कोड स्कैन करने के लिए कैमरा अनुमति दें, या नीचे यूनिक आईडी मैनुअल रूप से दर्ज करें।</string>
     <string name="qr_allow_camera">कैमरा अनुमति दें</string>
     <string name="qr_toggle_flash">फ़्लैश चालू/बंद करें</string>
+    <string name="step_welcome">स्वागत</string>
+    <string name="step_features">सुविधाएँ</string>
+    <string name="switch_light">लाइट थीम चुनें</string>
+    <string name="switch_dark">डार्क थीम चुनें</string>
+    <string name="password_length_met">न्यूनतम लंबाई पूरी हुई</string>
+    <string name="quick_yesterday">कल</string>
+    <string name="quick_today">आज</string>
+    <string name="dismiss_toast">बंद करें</string>
+    <string name="lookup_loading">इनबॉक्स लोड हो रहा है</string>
+    <string name="add_shared_debt">साझा उधार जोड़ें</string>
+    <string name="record_settlement">निपटान दर्ज करें</string>
+    <string name="contact_actions">%1$s के लिए विकल्प</string>
 </resources>

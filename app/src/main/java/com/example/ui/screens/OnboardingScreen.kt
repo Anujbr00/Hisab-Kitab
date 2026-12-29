@@ -198,7 +198,7 @@ fun OnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf("Welcome", "Features", "Profile").forEachIndexed { idx, label ->
+                    listOf(R.string.step_welcome, R.string.step_features, R.string.profile_title).forEachIndexed { idx, label ->
                         val reached = idx <= pagerState.currentPage
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
@@ -210,7 +210,7 @@ fun OnboardingScreen(
                                 Text("${idx + 1}", color = if (reached) colors.primaryButtonFg else colors.textMuted,
                                     style = MaterialTheme.typography.labelMedium)
                             }
-                            Text(label, color = if (reached) colors.text else colors.textMuted,
+                            Text(stringResource(label), color = if (reached) colors.text else colors.textMuted,
                                 style = MaterialTheme.typography.labelSmall)
                         }
                         if (idx < ONBOARDING_PAGE_COUNT - 1) {

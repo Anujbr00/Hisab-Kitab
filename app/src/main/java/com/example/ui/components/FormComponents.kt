@@ -260,11 +260,11 @@ fun HisabDateField(
         ) {
             Column {
                 Row(Modifier.padding(horizontal = 16.dp)) {
-                    listOf("Yesterday" to -1, "Today" to 0).forEach { (label, offset) ->
+                    listOf(R.string.quick_yesterday to -1, R.string.quick_today to 0).forEach { (label, offset) ->
                         TextButton(onClick = {
                             onDateSelected(com.example.data.todayIso(offset))
                             showPicker = false
-                        }) { Text(label) }
+                        }) { Text(stringResource(label)) }
                     }
                 }
                 DatePicker(state = pickerState, colors = pickerColors)

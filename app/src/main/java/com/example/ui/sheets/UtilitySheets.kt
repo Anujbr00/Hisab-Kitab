@@ -101,7 +101,7 @@ fun NewPersonSheet(
     var lookupError by remember { mutableStateOf<String?>(null) }
 
     fun runLookup(targetId: String) {
-        val clean = targetId.trim().uppercase()
+        val clean = targetId.trim()
         if (clean.isBlank() || onLookupUser == null) return
         lookupBusy = true
         lookupError = null
@@ -205,7 +205,7 @@ fun NewPersonSheet(
                     }
                     Text(
                         text = if (verified) {
-                            "Enter their HK-ID or scan their QR code to verify"
+                            "Enter their HK-ID or email, or scan their QR code"
                         } else {
                             "Not on app · pick a custom avatar below"
                         },
@@ -235,10 +235,11 @@ fun NewPersonSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         HisabLabeledField(
-                            label = "Unique User ID (required)",
+                            label = "HK-ID or email",
                             value = publicId,
+                            enabled = !lookupBusy,
                             onValueChange = {
-                                publicId = it.uppercase()
+                                publicId = it
                                 lookupSuccessName = null
                                 lookupError = null
                             },

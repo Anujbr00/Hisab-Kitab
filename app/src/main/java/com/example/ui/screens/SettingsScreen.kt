@@ -307,7 +307,7 @@ fun SettingsScreen(
                         showEditBadge = true,
                         modifier = Modifier
                             .testTag("settings_edit_avatar_btn")
-                            .pressClickable(pressedScale = 0.92f, onClick = onEditAvatar)
+                            .pressClickable(pressedScale = 0.92f, onClick = onOpenProfile)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Row(

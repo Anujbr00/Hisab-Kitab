@@ -199,6 +199,7 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     var showNewPerson by remember { mutableStateOf(false) }
     var newPersonInitVerified by remember { mutableStateOf(false) }
     var newPersonInitPublicId by remember { mutableStateOf("") }
+    var choosePersonMode by remember { mutableStateOf(false) }
     var showPeopleQrScanner by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
     var showRecordReturn by remember { mutableStateOf(false) }
@@ -407,11 +408,7 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                         PeopleScreen(
                             state = state,
                             onSelectFilter = vm::selectPeopleFilter,
-                            onNewPerson = {
-                                newPersonInitVerified = false
-                                newPersonInitPublicId = ""
-                                showNewPerson = true
-                            },
+                            onNewPerson = { choosePersonMode = true },
                             onNewGroup = { showNewGroup = true },
                             onOpenPerson = { activePersonId = it },
                             onOpenGroup = { activeGroupId = it },
@@ -534,6 +531,7 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
             exit = slideOutVertically { it / 6 } + fadeOut()
         ) {
             ProfileScreen(
+                ledger = state,
                 prefs = state.prefs,
                 onBack = { showProfile = false },
                 onEditName = { showEditName = true },
@@ -758,11 +756,35 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                             vm.selectBillsTab(action.tab)
                             vm.selectTab(MainTab.BILLS)
                         }
+                        NotificationAction.OpenSpending -> vm.selectTab(MainTab.SPENDING)
+                        is NotificationAction.OpenGroup -> activeGroupId = action.id
                         is NotificationAction.OpenPerson -> {
                             activePersonId = action.personId
                         }
                     }
                 }
+            )
+        }
+        if (choosePersonMode) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { choosePersonMode = false },
+                title = { androidx.compose.material3.Text("Add a person") },
+                text = { androidx.compose.material3.Text("Quick add connects by QR, HK-ID, or email. Manual add saves a local contact.") },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                    choosePersonMode = false
+                    if (state.prefs.signedInEmail.isBlank()) showAuthScreen = true
+                    else {
+                        newPersonInitVerified = true
+                        newPersonInitPublicId = ""
+                        showNewPerson = true
+                    }
+                }) { androidx.compose.material3.Text(if (state.prefs.signedInEmail.isBlank()) "Sign in for quick add" else "Quick add") } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = {
+                    choosePersonMode = false
+                    newPersonInitVerified = false
+                    newPersonInitPublicId = ""
+                    showNewPerson = true
+                }) { androidx.compose.material3.Text("Manual add") } }
             )
         }
         if (showNewPerson) {

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">HisabKitab</string>
+    <string name="app_name">Hisab Kitab</string>
     <string name="nav_home">Home</string>
     <string name="nav_bills">Bills and EMIs</string>
     <string name="nav_add">Add entry</string>
@@ -14,7 +14,7 @@
     <string name="action_next_month">Next month</string>
     <string name="cd_verified_user">Verified user</string>
     <string name="cd_edit_name">Edit name</string>
-    <string name="auth_title_sign_in">Your HisabKitab account</string>
+    <string name="auth_title_sign_in">Your Hisab Kitab account</string>
     <string name="auth_title_sign_up">Create account</string>
     <string name="auth_subtitle">Use your email to access your account</string>
     <string name="auth_label_name">Full name</string>
@@ -55,7 +55,7 @@
     <string name="onboarding_next">Next</string>
     <string name="onboarding_get_started">Get started</string>
     <string name="onboarding_sign_in">Sign in or create account</string>
-    <string name="onboarding_hero_cd">HisabKitab dark wallet illustration</string>
+    <string name="onboarding_hero_cd">Hisab Kitab dark wallet illustration</string>
     <string name="onboarding_slide1_title">Money, clear at a glance</string>
     <string name="onboarding_slide1_body">Track daily expenses, IOUs with friends, subscriptions, and EMIs in one calm place.</string>
     <string name="onboarding_slide2_title">Built for real-life splits</string>
@@ -90,7 +90,7 @@
     <string name="csv_export_invalid_range">End date must be on or after start date.</string>
     <string name="csv_export_action">Export CSV</string>
     <string name="action_cancel">Cancel</string>
-    <string name="lock_title">HisabKitab is locked</string>
+    <string name="lock_title">Hisab Kitab is locked</string>
     <string name="lock_subtitle">Enter your 4-digit PIN to continue</string>
     <string name="lock_create_title">Create 4-digit PIN</string>
     <string name="lock_create_subtitle">Choose a PIN to protect your ledger</string>
@@ -101,7 +101,7 @@
     <string name="lock_verify_subtitle">Enter your current PIN to continue</string>
     <string name="lock_wrong_pin">Incorrect PIN. Try again.</string>
     <string name="lock_pin_mismatch">PINs did not match. Try again.</string>
-    <string name="lock_biometric_title">Unlock HisabKitab</string>
+    <string name="lock_biometric_title">Unlock Hisab Kitab</string>
     <string name="lock_biometric_subtitle">Verify your identity to view your ledger</string>
     <string name="lock_use_pin">Use PIN</string>
     <string name="settings_language">Language</string>
@@ -151,7 +151,7 @@
     <string name="notifications_empty_hint">Upcoming EMIs, subscriptions, requests, and pending dues will appear here.</string>
     <string name="people_scan_qr">Scan QR code to add verified user</string>
     <string name="qr_scan_title">Scan user QR</string>
-    <string name="qr_scan_hint">Point your camera at a friend\'s HisabKitab QR code, or enter their unique ID below.</string>
+    <string name="qr_scan_hint">Point your camera at a friend\'s Hisab Kitab QR code, or enter their unique ID below.</string>
     <string name="qr_manual_id_label">Unique User ID</string>
     <string name="qr_use_id">Use ID</string>
     <string name="qr_permission_title">Camera permission needed</string>

@@ -1,0 +1,4 @@
+<resources>
+    <dimen name="screen_gutter">12dp</dimen>
+    <dimen name="pin_key_size">52dp</dimen>
+</resources>

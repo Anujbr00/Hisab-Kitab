@@ -776,7 +776,7 @@ fun GroupAddTxSheet(
                         group.members
                     }
                 },
-                modifier = Modifier.width(210.dp)
+                modifier = Modifier.weight(1f, fill = false).width(210.dp)
             )
             Spacer(modifier = Modifier.size(48.dp))
         }

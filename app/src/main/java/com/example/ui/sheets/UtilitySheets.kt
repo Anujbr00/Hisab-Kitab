@@ -418,7 +418,7 @@ fun RecordReturnSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevated
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Record return", style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(14.dp))
             SegmentedControl(
@@ -486,7 +486,7 @@ fun UpiIdSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevated
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text(if (currentUpiId.isBlank()) "Add your UPI ID" else "Your UPI ID", style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(8.dp))
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
@@ -561,7 +561,7 @@ fun GroupItemDetailSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevated
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text(item.category.ifBlank { "Expense" }, style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(6.dp))
             Text("${item.paidBy} paid ${money(item.amount)}, ${item.dateLabel}", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
@@ -600,7 +600,7 @@ fun CategoriesOverviewSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevated
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Categories", style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(10.dp))
             DefaultCategories.forEachIndexed { idx, cat ->

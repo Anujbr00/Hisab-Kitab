@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
@@ -72,6 +74,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -239,7 +242,7 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                    .padding(horizontal = dimensionResource(R.dimen.screen_gutter), vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -283,7 +286,7 @@ fun SettingsScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .clipToBounds(),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 36.dp + navBarBottom)
+            contentPadding = PaddingValues(start = dimensionResource(R.dimen.screen_gutter), end = dimensionResource(R.dimen.screen_gutter), top = 12.dp, bottom = 36.dp + navBarBottom)
         ) {
 
             // Profile Header (Avatar + Editable Name + Local storage note)
@@ -575,12 +578,12 @@ fun SettingsScreen(
                 HorizontalDivider(color = colors.border, thickness = 1.dp)
 
                 // Theme Segmented Control (Auto / Light / Dark)
-                Row(
+                androidx.compose.foundation.layout.FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -607,7 +610,6 @@ fun SettingsScreen(
                             color = colors.text
                         )
                     }
-                    Spacer(modifier = Modifier.weight(1f))
                     SegmentedControl(
                         options = AppThemeMode.entries.map { it.label },
                         selectedIndex = prefs.themeMode.ordinal,

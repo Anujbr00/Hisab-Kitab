@@ -6,6 +6,9 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -353,9 +356,10 @@ private fun PinPadContent(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
             .widthIn(max = 360.dp)
-            .padding(horizontal = 28.dp),
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = dimensionResource(R.dimen.screen_gutter), vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -467,7 +471,7 @@ private fun PinPadContent(
                         shape = CircleShape,
                         color = colors.card,
                         modifier = Modifier
-                            .size(72.dp)
+                            .size(dimensionResource(R.dimen.pin_key_size))
                             .clip(CircleShape)
                             .testTag("pin_key_biometric")
                             .pressClickable(pressedScale = 0.90f, onClick = onBiometricClick)
@@ -482,7 +486,7 @@ private fun PinPadContent(
                         }
                     }
                 } else {
-                    Spacer(modifier = Modifier.size(72.dp))
+                    Spacer(modifier = Modifier.size(dimensionResource(R.dimen.pin_key_size)))
                 }
 
                 PinKeyButton(
@@ -495,7 +499,7 @@ private fun PinPadContent(
                     shape = CircleShape,
                     color = Color.Transparent,
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(dimensionResource(R.dimen.pin_key_size))
                         .clip(CircleShape)
                         .testTag("pin_key_back")
                         .pressClickable(pressedScale = 0.90f, onClick = onBackspace)
@@ -539,7 +543,7 @@ private fun PinKeyButton(
         shape = CircleShape,
         color = colors.card,
         modifier = Modifier
-            .size(72.dp)
+            .size(dimensionResource(R.dimen.pin_key_size))
             .clip(CircleShape)
             .border(1.dp, colors.border, CircleShape)
             .testTag(testTag)

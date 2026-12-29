@@ -51,6 +51,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,7 +134,7 @@ fun OnboardingScreen(
                 .fillMaxSize()
                 .widthIn(max = 520.dp)
                 .align(Alignment.Center)
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = dimensionResource(R.dimen.screen_gutter)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Top bar with Skip action

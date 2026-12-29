@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui.screens
 
+import com.example.R
 import com.example.data.principalRemaining
 import com.example.data.schedule
 import androidx.compose.foundation.background
@@ -30,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +83,7 @@ fun BillsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = dimensionResource(R.dimen.screen_gutter), end = dimensionResource(R.dimen.screen_gutter), top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -200,7 +204,7 @@ fun BillsScreen(
                                 androidx.compose.material3.TextButton(onClick = { onReverseSub(sub, recentPayment.id) }) { Text("Reverse payment") }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             ActionPill(
                                 label = "Mark paid",
                                 bg = colors.primaryButtonBg,
@@ -348,7 +352,7 @@ fun BillsScreen(
                             if (latest != null) androidx.compose.material3.TextButton(onClick = { onReverseEmi(loan, latest) }) {
                                 Text("Reverse latest payment")
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (nextRow != null) {
                                     ActionPill(
                                         label = "Mark EMI #${nextRow.index} paid",

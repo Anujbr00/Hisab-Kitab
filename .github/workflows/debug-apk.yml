@@ -72,19 +72,23 @@ jobs:
           path: build.log
           if-no-files-found: ignore
 
-      - name: Publish compiler errors to check run
+      - name: Publish compiler errors to debug-latest release
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ERRORS=$(grep -E '^e: |^FAILURE:|Execution failed|What went wrong|error:|^> Task .* FAILED|^Caused by:' build.log | head -n 60 || true)
-          if [ -z "$ERRORS" ]; then ERRORS=$(tail -n 40 build.log); fi
-          CR=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --jq '.check_runs[] | select(.name=="build-debug") | .id' | head -1 || true)
-          if [ -n "$CR" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$CR" \
-              -f 'output[title]=Debug build failed' \
-              -f "output[summary]=$ERRORS" || true
+          {
+            echo "Build failed for commit $GITHUB_SHA on $GITHUB_REF_NAME"
+            echo
+            echo '```'
+            grep -E '^e: |^FAILURE:|Execution failed|What went wrong|error:|^> Task .* FAILED|^Caused by:' build.log | head -n 80 || tail -n 60 build.log
+            echo '```'
+          } > errors.md
+          if gh release view debug-latest >/dev/null 2>&1; then
+            gh release edit debug-latest --notes-file errors.md --prerelease
+          else
+            gh release create debug-latest --title "Debug build for testing" --notes-file errors.md --prerelease
           fi
 
       - name: Collect universal debug APK

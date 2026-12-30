@@ -450,26 +450,60 @@ fun HomeScreen(
                         )
                     }
                 }
-                Text(
-                    text = stringResource(
-                        R.string.home_period_spending_fmt,
-                        formatInr(report.spending, hide),
-                        formatInr(report.cashPaid, hide)
-                    ),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = colors.text
-                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.card,
+                        border = BorderStroke(1.dp, colors.border)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_spending_chip, formatInr(report.spending, hide)),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = colors.text,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.card,
+                        border = BorderStroke(1.dp, colors.border)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_cash_chip, formatInr(report.cashPaid, hide)),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.textMuted,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                }
                 Text(
                     text = stringResource(R.string.home_period_start_fmt, formatDisplayDate(report.start)),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.textMuted
                 )
-                val visibleCurrencies = AppCurrency.entries.filter { currency ->
-                    val ledger = fullState.inCurrency(currency.code)
-                    currency == state.prefs.currency || ledger.debts.isNotEmpty() || ledger.expenses.isNotEmpty() ||
-                        ledger.groupItems.isNotEmpty() || ledger.loans.isNotEmpty() || ledger.subscriptions.isNotEmpty()
-                }
-                if (visibleCurrencies.size > 1) {
+            }
+        }
+
+        // Explicit currency wallets — every currency with data stays visible, one active at a time
+        item {
+            val visibleCurrencies = AppCurrency.entries.filter { currency ->
+                val ledger = fullState.inCurrency(currency.code)
+                currency == state.prefs.currency || ledger.debts.isNotEmpty() || ledger.expenses.isNotEmpty() ||
+                    ledger.groupItems.isNotEmpty() || ledger.loans.isNotEmpty() || ledger.subscriptions.isNotEmpty()
+            }
+            if (visibleCurrencies.size > 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.home_wallets_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textMuted
+                    )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -481,10 +515,11 @@ fun HomeScreen(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (selected) colors.primaryButtonBg else colors.card,
-                                border = BorderStroke(1.dp, if (selected) colors.primaryButtonBg else colors.border),
+                                border = BorderStroke(1.dp, if (selected) colors.primaryButtonBg else colors.borderStrong),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(999.dp))
+                                    .testTag("home_wallet_${currency.code}")
                                     .clickable { onCurrency(currency) }
                             ) {
                                 Text(
@@ -562,11 +597,26 @@ fun HomeScreen(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
+                        } else if (maxDailySpending > 0.0) {
+                            val peakIdx = dailyTotals.indexOf(maxDailySpending)
+                            val peakIso = if (startMs != null) utcMillisToIso(startMs + peakIdx * 86_400_000L) else null
+                            Text(
+                                text = if (peakIso != null) {
+                                    stringResource(
+                                        R.string.home_chart_peak_fmt,
+                                        formatDisplayDate(peakIso),
+                                        formatInr(maxDailySpending, hide)
+                                    )
+                                } else {
+                                    stringResource(R.string.home_chart_hint)
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = colors.textMuted,
+                                maxLines = 1
+                            )
                         } else {
                             Text(
-                                text = stringResource(
-                                    if (maxDailySpending > 0.0) R.string.home_chart_hint else R.string.home_chart_empty
-                                ),
+                                text = stringResource(R.string.home_chart_empty),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textMuted,
                                 maxLines = 1

@@ -258,7 +258,8 @@ data class UserPrefs(
     val appLockPinSalt: String = "",
     val appLanguage: AppLanguage = AppLanguage.ENGLISH,
     val autoBillReminders: Boolean = false,
-    val currency: AppCurrency = AppCurrency.INR
+    val currency: AppCurrency = AppCurrency.INR,
+    val upiSmsImportEnabled: Boolean = false
 )
 
 data class PersonStats(

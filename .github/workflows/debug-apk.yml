@@ -1,0 +1,95 @@
+name: Debug APK (branch testing)
+
+on:
+  push:
+    branches:
+      - 'arena/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: debug-apk-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Cache Robolectric Android runtime
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
+      - name: Generate debug keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Configure build environment
+        env:
+          HISABKITAB_API_URL: ${{ secrets.HISABKITAB_API_URL }}
+        run: |
+          if [ -n "$HISABKITAB_API_URL" ]; then
+            printf 'HISABKITAB_API_URL=%s\n' "$HISABKITAB_API_URL" > .env
+          fi
+
+      - name: Compile debug APK and unit tests
+        run: gradle assembleDebug testDebugUnitTest --no-build-cache
+
+      - name: Collect universal debug APK
+        run: |
+          set -euo pipefail
+          mkdir -p debug-assets
+          cp app/build/outputs/apk/debug/app-universal-debug.apk debug-assets/HisabKitab-debug.apk
+          (cd debug-assets && sha256sum HisabKitab-debug.apk > SHA256SUMS.txt)
+          ls -lh debug-assets
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hisabkitab-debug-universal
+          path: debug-assets/*
+          if-no-files-found: error
+
+      - name: Publish debug APK to GitHub pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: debug-latest
+          name: Debug build for testing
+          body: |
+            Debug APK built from branch `${{ github.ref_name }}`, commit `${{ github.sha }}`.
+
+            Install `HisabKitab-debug.apk` on Android 7.0+ to test the latest changes.
+            This is a pre-release debug build — not the stable release.
+          prerelease: true
+          files: |
+            debug-assets/HisabKitab-debug.apk
+            debug-assets/SHA256SUMS.txt
+          overwrite_files: true

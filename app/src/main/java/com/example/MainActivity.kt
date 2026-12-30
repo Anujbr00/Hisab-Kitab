@@ -101,6 +101,7 @@ import com.example.ui.sheets.NotificationsSheet
 import com.example.ui.sheets.PersonAvatarPickerSheet
 import com.example.ui.sheets.PersonDetailSheet
 import com.example.ui.sheets.QrScannerSheet
+import com.example.ui.sheets.SmsImportSheet
 import com.example.ui.sheets.KhatabookImportSheet
 import com.example.ui.sheets.RecordReturnSheet
 import com.example.ui.sheets.UpiIdSheet
@@ -109,7 +110,21 @@ import com.example.ui.theme.HisabKitabTheme
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabViewModel
 
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? =
+    this as? android.app.Activity
+        ?: (this as? android.content.ContextWrapper)?.baseContext?.findActivity()
+
 class MainActivity : FragmentActivity() {
+    companion object {
+        const val EXTRA_QUICK_ADD = "com.example.EXTRA_QUICK_ADD"
+        const val QUICK_ADD_EXPENSE = "expense"
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -205,6 +220,39 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     var pendingEnableBillReminders by remember { mutableStateOf(false) }
     var showAddEntry by remember { mutableStateOf(false) }
     var addEntryMode by remember { mutableStateOf(AddMode.EXPENSE) }
+    var showSmsImport by remember { mutableStateOf(false) }
+    var smsCandidates by remember { mutableStateOf<List<com.example.data.UpiSmsCandidate>>(emptyList()) }
+
+    val runSmsScan: () -> Unit = {
+        vm.scanUpiSms(context) { found ->
+            smsCandidates = found
+            showSmsImport = true
+            if (found.isEmpty()) vm.showToast(context.getString(R.string.sms_import_empty))
+        }
+    }
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            vm.setUpiSmsImportEnabled(true)
+            runSmsScan()
+        } else {
+            vm.setUpiSmsImportEnabled(false)
+            vm.showToast(context.getString(R.string.settings_upi_sms_permission_denied))
+        }
+    }
+    val smsGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+        context, Manifest.permission.READ_SMS
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    LaunchedEffect(Unit) {
+        val host = context.findActivity()
+        if (host?.intent?.getStringExtra(EXTRA_QUICK_ADD) == QUICK_ADD_EXPENSE) {
+            addEntryMode = AddMode.EXPENSE
+            showAddEntry = true
+            host.intent.removeExtra(EXTRA_QUICK_ADD)
+        }
+    }
     var addEntryPresetPersonId by remember { mutableStateOf<String?>(null) }
     var editingDebt by remember { mutableStateOf<com.example.data.DebtEntity?>(null) }
 
@@ -596,6 +644,16 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                 onOpenProfile = {
                     showProfile = true
                 },
+                onToggleUpiSmsImport = { enable ->
+                    if (enable && !smsGranted) {
+                        smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                    } else {
+                        vm.setUpiSmsImportEnabled(enable)
+                    }
+                },
+                onScanUpiSms = {
+                    if (smsGranted) runSmsScan() else smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                },
                 onToggleAutoBillReminders = { enable ->
                     if (enable && !PaymentReminderHelper.hasNotificationPermission(context) &&
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -856,6 +914,18 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                     }
                 )
             }
+        }
+
+        // Opt-in UPI SMS review — nothing is saved until the user taps Import
+        if (showSmsImport) {
+            SmsImportSheet(
+                candidates = smsCandidates,
+                onClose = { showSmsImport = false },
+                onImport = { chosen, kinds ->
+                    vm.importUpiSms(chosen, kinds)
+                    showSmsImport = false
+                }
+            )
         }
 
         // Full-screen Group Add Expense / Loan

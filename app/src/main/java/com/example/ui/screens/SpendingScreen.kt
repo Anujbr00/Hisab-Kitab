@@ -327,14 +327,9 @@ fun SpendingScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Transactions",
+                                text = stringResource(R.string.spending_transactions),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.text
-                            )
-                            Text(
-                                text = "Hold to edit",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textMuted
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
@@ -346,7 +341,7 @@ fun SpendingScreen(
                                     .clip(RoundedCornerShape(14.dp))
                                     .testTag("expense_row_${exp.id}")
                                     .combinedClickable(
-                                        onClick = {},
+                                        onClick = { editingExpense = exp },
                                         onLongClick = {
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             editingExpense = exp
@@ -382,6 +377,10 @@ fun SpendingScreen(
                                         fontFeatureSettings = "tnum"
                                     ),
                                     color = colors.text
+                                )
+                                com.example.ui.components.EntryMoreButton(
+                                    entryLabel = exp.note.ifBlank { cat.name },
+                                    onClick = { editingExpense = exp }
                                 )
                             }
                             if (idx < visibleTransactions.lastIndex) {

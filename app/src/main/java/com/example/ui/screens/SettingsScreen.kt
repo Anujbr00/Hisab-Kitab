@@ -132,6 +132,8 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onOpenProfile: () -> Unit = {},
     onToggleAutoBillReminders: (Boolean) -> Unit = {},
+    onToggleUpiSmsImport: (Boolean) -> Unit = {},
+    onScanUpiSms: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -623,18 +625,18 @@ fun SettingsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Animation,
-                            contentDescription = "Reduced motion",
+                            contentDescription = stringResource(R.string.settings_reduced_motion),
                             tint = colors.text,
                             modifier = Modifier.size(22.dp)
                         )
                         Column {
                             Text(
-                                text = "Reduced motion",
+                                text = stringResource(R.string.settings_reduced_motion),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = colors.text
                             )
                             Text(
-                                text = "Turns off digit roll and paper plane animations",
+                                text = stringResource(R.string.settings_reduced_motion_desc),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textMuted
                             )
@@ -685,6 +687,64 @@ fun SettingsScreen(
                         checked = prefs.autoBillReminders,
                         onCheckedChange = onToggleAutoBillReminders,
                         testTag = "switch_auto_bill_reminders"
+                    )
+                }
+                HorizontalDivider(color = colors.border, thickness = 1.dp)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Description,
+                            contentDescription = stringResource(R.string.settings_upi_sms_import),
+                            tint = colors.text,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.settings_upi_sms_import),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = colors.text
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_upi_sms_import_desc),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMuted
+                            )
+                            if (prefs.upiSmsImportEnabled) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = colors.card2,
+                                    border = BorderStroke(1.dp, colors.borderStrong),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(onClick = onScanUpiSms)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_upi_sms_scan),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.text,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    SettingSwitch(
+                        checked = prefs.upiSmsImportEnabled,
+                        onCheckedChange = onToggleUpiSmsImport,
+                        testTag = "switch_upi_sms_import"
                     )
                 }
                     }

@@ -296,7 +296,7 @@ fun PeopleScreen(
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = if (person.verified) "Verified · app profile" else "Private · tap to edit avatar",
+                                        text = if (person.verified) stringResource(R.string.people_verified_profile) else stringResource(R.string.people_private_avatar_hint),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.textMuted
                                     )

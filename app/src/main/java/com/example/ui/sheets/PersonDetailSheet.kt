@@ -400,7 +400,7 @@ fun PersonDetailSheet(
                                 .clip(bubbleShape)
                                 .testTag("debt_entry_${debt.id}")
                                 .combinedClickable(
-                                    onClick = {},
+                                    onClick = { menuDebtId = debt.id },
                                     onLongClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                         menuDebtId = debt.id
@@ -408,32 +408,42 @@ fun PersonDetailSheet(
                                 )
                         ) {
                             Column(modifier = Modifier.padding(13.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = formatInr(debt.amount, hideAmounts),
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = if (isPending) colors.textPending else colors.text,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    com.example.ui.components.EntryMoreButton(
+                                        entryLabel = debt.note.ifBlank { formatInr(debt.amount, hideAmounts) },
+                                        onClick = { menuDebtId = debt.id }
+                                    )
+                                }
                                 Text(
-                                    text = formatInr(debt.amount, hideAmounts),
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    color = if (isPending) colors.textPending else colors.text
-                                )
-                                Text(
-                                    text = debt.note.ifBlank { if (isGave) "You gave" else "You got" },
+                                    text = debt.note.ifBlank { stringResource(if (isGave) R.string.person_debt_you_gave else R.string.person_debt_you_got) },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.text
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "${com.example.data.formatDisplayDate(debt.date)} · ${debt.method} · ${if (isPending) "Pending verification" else "Recorded"}",
+                                    text = "${com.example.data.formatDisplayDate(debt.date)} · ${debt.method} · ${stringResource(if (isPending) R.string.person_debt_pending_verification else R.string.person_debt_recorded)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.textMuted
                                 )
                                 val alreadyShared = debt.sharedPaymentId.isNotBlank() || debt.id in sharedEntryIds
                                 if (linked && !alreadyShared) {
                                     androidx.compose.material3.TextButton(onClick = { onShare(debt) }) {
-                                        Text("Share this entry")
+                                        Text(stringResource(R.string.person_debt_share))
                                     }
                                 }
-                                if (debt.paymentCurrency.isNotBlank()) Text("Paid ${debt.paymentCurrency} ${debt.paymentAmount}")
+                                if (debt.paymentCurrency.isNotBlank()) Text(stringResource(R.string.person_debt_paid_fmt, debt.paymentCurrency, debt.paymentAmount.toString()))
                                 if (isPending) {
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -451,7 +461,7 @@ fun PersonDetailSheet(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
-                                                    text = "Verify ✓",
+                                                    text = stringResource(R.string.person_debt_verify),
                                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                     color = colors.primaryButtonFg
                                                 )
@@ -471,7 +481,7 @@ fun PersonDetailSheet(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
-                                                    text = "Remove",
+                                                    text = stringResource(R.string.person_debt_remove),
                                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                     color = colors.red
                                                 )

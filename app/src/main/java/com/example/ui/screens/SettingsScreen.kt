@@ -623,18 +623,18 @@ fun SettingsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Animation,
-                            contentDescription = "Reduced motion",
+                            contentDescription = stringResource(R.string.settings_reduced_motion),
                             tint = colors.text,
                             modifier = Modifier.size(22.dp)
                         )
                         Column {
                             Text(
-                                text = "Reduced motion",
+                                text = stringResource(R.string.settings_reduced_motion),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = colors.text
                             )
                             Text(
-                                text = "Turns off digit roll and paper plane animations",
+                                text = stringResource(R.string.settings_reduced_motion_desc),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textMuted
                             )
@@ -687,6 +687,7 @@ fun SettingsScreen(
                         testTag = "switch_auto_bill_reminders"
                     )
                 }
+                HorizontalDivider(color = colors.border, thickness = 1.dp)
                     }
                 }
 

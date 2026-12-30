@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -99,10 +101,11 @@ fun WeeklyTrendChart(
 ) {
     val colors = HisabTheme.colors
     val labels = listOf("W1", "W2", "W3", "W4")
+    val count = weeklyTotals.size
     val maxVal = (weeklyTotals.maxOrNull() ?: 0.0).coerceAtLeast(100.0)
-    val lineColor = colors.text
     val gridColor = colors.border
-    val drawProgress = rememberDrawProgress(triggerKey = animationKey, durationMs = 760, delayMs = 80L)
+    val drawProgress = rememberDrawProgress(triggerKey = animationKey, durationMs = 640, delayMs = 60L)
+    var selectedIndex by remember(animationKey) { mutableStateOf<Int?>(null) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -113,7 +116,7 @@ fun WeeklyTrendChart(
         ) {
             Column(
                 modifier = Modifier
-                    .width(34.dp)
+                    .width(42.dp)
                     .height(120.dp)
                     .padding(end = 4.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
@@ -142,73 +145,70 @@ fun WeeklyTrendChart(
                 )
             }
 
-            Canvas(
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(120.dp)
                     .padding(end = 2.dp)
             ) {
-                val w = size.width
-                val h = size.height
-                val topPad = 8f
-                val botPad = 6f
-                val usableH = h - topPad - botPad
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val topPad = 8f
+                    val botPad = 6f
+                    val usableH = h - topPad - botPad
 
-                for (i in 0..2) {
-                    val y = topPad + (usableH / 2f) * i
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(0f, y),
-                        end = Offset(w, y),
-                        strokeWidth = 1.5f
-                    )
-                }
+                    for (i in 0..2) {
+                        val y = topPad + (usableH / 2f) * i
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(0f, y),
+                            end = Offset(w, y),
+                            strokeWidth = 1.5f
+                        )
+                    }
 
-                if (weeklyTotals.size < 2) return@Canvas
-                val stepX = w / (weeklyTotals.size - 1)
-                val points = weeklyTotals.mapIndexed { idx, value ->
-                    val ratio = (value / maxVal).toFloat().coerceIn(0f, 1f)
-                    Offset(idx * stepX, topPad + usableH * (1f - ratio))
-                }
-
-                val linePath = Path().apply {
-                    moveTo(points.first().x, points.first().y)
-                    for (i in 0 until points.lastIndex) {
-                        val p0 = points[i]
-                        val p1 = points[i + 1]
-                        val cx = (p0.x + p1.x) / 2f
-                        cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                    if (count <= 0) return@Canvas
+                    val slotW = w / count
+                    val barW = (slotW * 0.52f).coerceAtMost(44.dp.toPx())
+                    weeklyTotals.forEachIndexed { idx, value ->
+                        val ratio = (value / maxVal).toFloat().coerceIn(0f, 1f)
+                        val barH = usableH * ratio * drawProgress
+                        if (barH > 0.5f) {
+                            val barColor = when (selectedIndex) {
+                                idx -> colors.green
+                                null -> colors.text.copy(alpha = 0.82f)
+                                else -> colors.text.copy(alpha = 0.32f)
+                            }
+                            drawRoundRect(
+                                color = barColor,
+                                topLeft = Offset(
+                                    idx * slotW + (slotW - barW) / 2f,
+                                    topPad + usableH - barH
+                                ),
+                                size = Size(barW, barH),
+                                cornerRadius = CornerRadius(
+                                    minOf(8.dp.toPx(), barW / 2f, barH / 2f)
+                                )
+                            )
+                        }
                     }
                 }
-
-                val fillPath = Path().apply {
-                    addPath(linePath)
-                    lineTo(points.last().x, h)
-                    lineTo(points.first().x, h)
-                    close()
-                }
-
-                // Sweep reveal from left to right
-                clipRect(right = w * drawProgress) {
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(lineColor.copy(alpha = 0.16f), Color.Transparent)
+                Row(modifier = Modifier.fillMaxSize()) {
+                    repeat(count) { idx ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable {
+                                    selectedIndex = if (selectedIndex == idx) null else idx
+                                }
+                                .semantics {
+                                    contentDescription = "${labels.getOrNull(idx) ?: "W${idx + 1}"}: ${
+                                        formatInr(weeklyTotals.getOrNull(idx) ?: 0.0)
+                                    }"
+                                }
                         )
-                    )
-                    drawPath(
-                        path = linePath,
-                        color = lineColor,
-                        style = Stroke(width = 4.5f, cap = StrokeCap.Round)
-                    )
-                }
-
-                // Pop dots in smoothly as sweep reaches each X coordinate
-                points.forEach { pt ->
-                    val threshold = if (w > 0f) pt.x / w else 0f
-                    val dotScale = ((drawProgress - threshold + 0.12f) / 0.18f).coerceIn(0f, 1f)
-                    if (dotScale > 0f) {
-                        drawCircle(color = lineColor, radius = 6.5f * dotScale, center = pt)
                     }
                 }
             }
@@ -218,15 +218,30 @@ fun WeeklyTrendChart(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 34.dp, end = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(start = 42.dp, end = 2.dp)
         ) {
-            labels.forEach { lbl ->
-                Text(
-                    text = lbl,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textMuted
-                )
+            repeat(count) { idx ->
+                val value = weeklyTotals.getOrNull(idx) ?: 0.0
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = labels.getOrNull(idx) ?: "W${idx + 1}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted
+                    )
+                    Text(
+                        text = formatCompactInr(value),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (selectedIndex == idx) FontWeight.SemiBold else FontWeight.Normal,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = if (selectedIndex == idx) colors.green else colors.text,
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

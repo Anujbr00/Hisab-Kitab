@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -109,7 +110,21 @@ import com.example.ui.theme.HisabKitabTheme
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabViewModel
 
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? =
+    this as? android.app.Activity
+        ?: (this as? android.content.ContextWrapper)?.baseContext?.findActivity()
+
 class MainActivity : FragmentActivity() {
+    companion object {
+        const val EXTRA_QUICK_ADD = "com.example.EXTRA_QUICK_ADD"
+        const val QUICK_ADD_EXPENSE = "expense"
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -205,6 +220,14 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     var pendingEnableBillReminders by remember { mutableStateOf(false) }
     var showAddEntry by remember { mutableStateOf(false) }
     var addEntryMode by remember { mutableStateOf(AddMode.EXPENSE) }
+    LaunchedEffect(Unit) {
+        val host = context.findActivity()
+        if (host?.intent?.getStringExtra(MainActivity.EXTRA_QUICK_ADD) == MainActivity.QUICK_ADD_EXPENSE) {
+            addEntryMode = AddMode.EXPENSE
+            showAddEntry = true
+            host.intent.removeExtra(MainActivity.EXTRA_QUICK_ADD)
+        }
+    }
     var addEntryPresetPersonId by remember { mutableStateOf<String?>(null) }
     var editingDebt by remember { mutableStateOf<com.example.data.DebtEntity?>(null) }
 
@@ -340,6 +363,22 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
         com.example.ui.components.AppLoadingSkeleton()
         return
     }
+
+    // Ask for notification permission exactly once, during first-launch onboarding.
+    androidx.compose.runtime.LaunchedEffect(
+        state.prefs.onboardingCompleted,
+        state.prefs.notificationPermissionAsked
+    ) {
+        if (!state.prefs.onboardingCompleted &&
+            !state.prefs.notificationPermissionAsked &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !PaymentReminderHelper.hasNotificationPermission(context)
+        ) {
+            vm.markNotificationPermissionAsked()
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
         if (state.isReady && state.prefs.appLockEnabled && !isUnlocked && state.prefs.appLockPinHash.isNotBlank()) {
             AppLockScreen(
                 pinHash = state.prefs.appLockPinHash,

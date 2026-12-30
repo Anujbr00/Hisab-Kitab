@@ -200,21 +200,13 @@ fun BillsScreen(
                 item {
                     HisabCard {
                         Text(
-                            text = "No subscriptions yet. Tap + Add to track recurring bills.",
+                            text = stringResource(R.string.bills_no_subs),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textMuted
                         )
                     }
                 }
             } else {
-                item {
-                    Text(
-                        text = "Hold any subscription to edit",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
                 items(state.subscriptions, key = { it.id }) { sub ->
                     HisabCard(
                         padding = 16.dp,
@@ -222,7 +214,7 @@ fun BillsScreen(
                         modifier = Modifier
                             .testTag("sub_card_${sub.id}")
                             .combinedClickable(
-                                onClick = {},
+                                onClick = { editingSub = sub },
                                 onLongClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     editingSub = sub
@@ -237,14 +229,14 @@ fun BillsScreen(
                             SubscriptionLogoBadge(name = sub.name, size = 40.dp)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = sub.name + if (sub.paused) " (Paused)" else "",
+                                    text = sub.name + if (sub.paused) stringResource(R.string.bills_paused_suffix) else "",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (sub.paused) colors.textMuted else colors.text
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 val platformLocale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
                                 Text(
-                                    text = "${sub.cycle.replaceFirstChar { it.titlecase(platformLocale) }} · Due ${formatDisplayDate(sub.nextDue)}",
+                                    text = "${sub.cycle.replaceFirstChar { it.titlecase(platformLocale) }} · ${stringResource(R.string.bills_due_fmt, formatDisplayDate(sub.nextDue))}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.textMuted
                                 )
@@ -256,6 +248,10 @@ fun BillsScreen(
                                     fontFeatureSettings = "tnum"
                                 ),
                                 color = colors.text
+                            )
+                            com.example.ui.components.EntryMoreButton(
+                                entryLabel = sub.name,
+                                onClick = { editingSub = sub }
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
@@ -293,21 +289,21 @@ fun BillsScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 ActionPill(
-                                    label = "Mark paid",
+                                    label = stringResource(R.string.bills_mark_paid),
                                     bg = colors.primaryButtonBg,
                                     fg = colors.primaryButtonFg,
                                     testTag = "pay_sub_${sub.id}",
                                     onClick = { onMarkSubPaid(sub) }
                                 )
                                 ActionPill(
-                                    label = if (sub.paused) "Resume" else "Pause",
+                                    label = stringResource(if (sub.paused) R.string.bills_resume else R.string.bills_pause),
                                     bg = colors.card2,
                                     fg = colors.text,
                                     testTag = "pause_sub_${sub.id}",
                                     onClick = { onToggleSubPaused(sub) }
                                 )
                                 ActionPill(
-                                    label = "Delete",
+                                    label = stringResource(R.string.bills_delete),
                                     bg = colors.redSoft,
                                     fg = colors.red,
                                     testTag = "del_sub_${sub.id}",
@@ -359,14 +355,6 @@ fun BillsScreen(
                     }
                 }
             } else {
-                item {
-                    Text(
-                        text = "Hold any loan to edit",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
                 items(state.loans, key = { it.id }) { loan ->
                     val schedule = loan.schedule()
                     val nextRow = schedule.rows.getOrNull(loan.paidCount)
@@ -388,7 +376,7 @@ fun BillsScreen(
                             modifier = Modifier
                                 .testTag("loan_card_${loan.id}")
                                 .combinedClickable(
-                                    onClick = {},
+                                    onClick = { editingLoan = loan },
                                     onLongClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                         editingLoan = loan
@@ -415,12 +403,16 @@ fun BillsScreen(
                                     )
                                 }
                                 Text(
-                                    text = if (nextRow != null) formatInr(remaining, hide) else "Paid",
+                                    text = if (nextRow != null) formatInr(remaining, hide) else stringResource(R.string.people_settled),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = "tnum"
                                     ),
                                     color = if (nextRow != null) colors.text else colors.green
+                                )
+                                com.example.ui.components.EntryMoreButton(
+                                    entryLabel = loan.name,
+                                    onClick = { editingLoan = loan }
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
@@ -477,7 +469,7 @@ fun BillsScreen(
                                     )
                                 }
                                 ActionPill(
-                                    label = "Delete",
+                                    label = stringResource(R.string.bills_delete),
                                     bg = colors.redSoft,
                                     fg = colors.red,
                                     testTag = "del_emi_${loan.id}",

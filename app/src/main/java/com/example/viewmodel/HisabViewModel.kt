@@ -995,6 +995,10 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         showToast("Currency set to ${currency.label}")
     }
 
+    fun markNotificationPermissionAsked() = viewModelScope.launch {
+        repo.prefs.markNotificationPermissionAsked()
+    }
+
     fun toggleSimplifyDebts() = viewModelScope.launch {
         repo.prefs.setSimplifyDebts(!uiState.value.prefs.simplifyDebts)
     }

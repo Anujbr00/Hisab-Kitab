@@ -95,7 +95,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p debug-assets
-          cp app/build/outputs/apk/debug/app-universal-debug.apk debug-assets/HisabKitab-debug.apk
+          find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -printf '%f\n'
+          APK=$(find app/build/outputs/apk/debug -maxdepth 1 -name 'app-debug.apk' -o -name '*universal*.apk' | head -1)
+          if [ -z "$APK" ]; then
+            APK=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -1)
+          fi
+          cp "$APK" debug-assets/HisabKitab-debug.apk
           (cd debug-assets && sha256sum HisabKitab-debug.apk > SHA256SUMS.txt)
           ls -lh debug-assets
 

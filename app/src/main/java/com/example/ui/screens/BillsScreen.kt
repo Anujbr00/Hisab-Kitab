@@ -355,14 +355,6 @@ fun BillsScreen(
                     }
                 }
             } else {
-                item {
-                    Text(
-                        text = "Hold any loan to edit",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
                 items(state.loans, key = { it.id }) { loan ->
                     val schedule = loan.schedule()
                     val nextRow = schedule.rows.getOrNull(loan.paidCount)

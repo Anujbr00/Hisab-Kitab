@@ -999,6 +999,10 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         repo.prefs.setUpiSmsImportEnabled(enabled)
     }
 
+    fun markNotificationPermissionAsked() = viewModelScope.launch {
+        repo.prefs.markNotificationPermissionAsked()
+    }
+
     fun scanUpiSms(
         context: android.content.Context,
         onResult: (List<com.example.data.UpiSmsCandidate>) -> Unit
@@ -1009,7 +1013,6 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     /** Reads recent inbox messages only when explicitly enabled by the user. Never auto-saves. */
     private suspend fun readUpiSmsCandidates(context: android.content.Context): List<com.example.data.UpiSmsCandidate> =
         withContext(Dispatchers.IO) {
-            if (!uiState.value.prefs.upiSmsImportEnabled) return@withContext emptyList()
             if (androidx.core.content.ContextCompat.checkSelfPermission(
                     context, android.Manifest.permission.READ_SMS
                 ) != android.content.pm.PackageManager.PERMISSION_GRANTED

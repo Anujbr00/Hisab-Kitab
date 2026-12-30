@@ -263,6 +263,10 @@
     <string name="settings_upi_sms_import_desc">डिफ़ॉल्ट रूप से बंद है। फ़ोन के हाल के UPI मैसेज स्कैन करें, देखें और फिर जोड़ें।</string>
     <string name="settings_upi_sms_scan">UPI मैसेज स्कैन करें</string>
     <string name="settings_upi_sms_permission_denied">स्कैन करने के लिए SMS अनुमति चाहिए</string>
+    <string name="settings_upi_sms_enabled">UPI SMS इम्पोर्ट चालू हो गया</string>
+    <string name="settings_upi_sms_restricted_title">Android सेटिंग्स में SMS अनुमति दें</string>
+    <string name="settings_upi_sms_restricted_body">APK से इंस्टॉल किए गए ऐप को Android SMS एक्सेस नहीं देता। App info खोलें → ⋮ → Allow restricted settings, फिर Permissions → SMS → Allow। वापस आते ही UPI SMS इम्पोर्ट अपने आप चालू हो जाएगा।</string>
+    <string name="settings_upi_sms_open_app_info">App info खोलें</string>
     <string name="sms_import_title">UPI मैसेज देखें</string>
     <string name="sms_import_subtitle">जिन पेमेंट को जोड़ना है चुनें। कन्फ़र्म करने से पहले कुछ सेव नहीं होगा।</string>
     <string name="sms_import_empty">हाल के मैसेज में कोई नया UPI पेमेंट नहीं मिला।</string>

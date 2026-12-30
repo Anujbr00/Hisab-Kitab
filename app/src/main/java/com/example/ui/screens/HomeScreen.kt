@@ -631,14 +631,14 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // 3 y-axis labels: max, mid, 0
-                        Column(
-                            modifier = Modifier
-                                .width(42.dp)
-                                .height(136.dp)
-                                .padding(end = 6.dp),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                            horizontalAlignment = Alignment.End
-                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .width(42.dp)
+                                    .height(136.dp)
+                                    .padding(end = 4.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                                horizontalAlignment = Alignment.Start
+                            ) {
                             Text(
                                 text = if (hide || maxDailySpending <= 0.0) zeroLabel.takeIf { maxDailySpending <= 0.0 && !hide } ?: "••" else formatCompactInr(maxDailySpending),
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),

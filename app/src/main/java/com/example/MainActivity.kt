@@ -222,28 +222,51 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     var addEntryMode by remember { mutableStateOf(AddMode.EXPENSE) }
     var showSmsImport by remember { mutableStateOf(false) }
     var smsCandidates by remember { mutableStateOf<List<com.example.data.UpiSmsCandidate>>(emptyList()) }
+    var showSmsRestrictedGuide by remember { mutableStateOf(false) }
+    var smsEnableRequested by remember { mutableStateOf(false) }
+    fun isSmsGranted(): Boolean = androidx.core.content.ContextCompat.checkSelfPermission(
+        context, Manifest.permission.READ_SMS
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    var smsGranted by remember { mutableStateOf(isSmsGranted()) }
 
     val runSmsScan: () -> Unit = {
         vm.scanUpiSms(context) { found ->
             smsCandidates = found
-            showSmsImport = true
-            if (found.isEmpty()) vm.showToast(context.getString(R.string.sms_import_empty))
+            if (found.isNotEmpty()) {
+                showSmsImport = true
+            } else {
+                vm.showToast(context.getString(R.string.sms_import_empty))
+            }
         }
     }
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        smsGranted = isSmsGranted()
         if (granted) {
+            smsEnableRequested = false
+            showSmsRestrictedGuide = false
             vm.setUpiSmsImportEnabled(true)
+            vm.showToast(context.getString(R.string.settings_upi_sms_enabled))
             runSmsScan()
         } else {
-            vm.setUpiSmsImportEnabled(false)
-            vm.showToast(context.getString(R.string.settings_upi_sms_permission_denied))
+            // On Android 15+ sideloaded APKs, READ_SMS is a restricted permission:
+            // the system may deny without a dialog and ignore later requests until
+            // "Allow restricted settings" is enabled in App info.
+            showSmsRestrictedGuide = true
         }
     }
-    val smsGranted = androidx.core.content.ContextCompat.checkSelfPermission(
-        context, Manifest.permission.READ_SMS
-    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val openAppInfoSettings: () -> Unit = {
+        showSmsRestrictedGuide = false
+        runCatching {
+            context.startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:${context.packageName}")
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
 
     LaunchedEffect(Unit) {
         val host = context.findActivity()
@@ -352,6 +375,25 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // Re-check READ_SMS when returning from Android settings after enabling restricted settings.
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowGranted = isSmsGranted()
+                smsGranted = nowGranted
+                if (nowGranted && smsEnableRequested) {
+                    smsEnableRequested = false
+                    showSmsRestrictedGuide = false
+                    vm.setUpiSmsImportEnabled(true)
+                    vm.showToast(context.getString(R.string.settings_upi_sms_enabled))
+                    runSmsScan()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     androidx.compose.runtime.LaunchedEffect(state.isReady, state.prefs.autoBillReminders) {
         if (state.isReady) {
             BillReminderWorker.sync(context, state.prefs.autoBillReminders)
@@ -388,6 +430,22 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
         com.example.ui.components.AppLoadingSkeleton()
         return
     }
+
+    // Ask for notification permission exactly once, during first-launch onboarding.
+    androidx.compose.runtime.LaunchedEffect(
+        state.prefs.onboardingCompleted,
+        state.prefs.notificationPermissionAsked
+    ) {
+        if (!state.prefs.onboardingCompleted &&
+            !state.prefs.notificationPermissionAsked &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !PaymentReminderHelper.hasNotificationPermission(context)
+        ) {
+            vm.markNotificationPermissionAsked()
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
         if (state.isReady && state.prefs.appLockEnabled && !isUnlocked && state.prefs.appLockPinHash.isNotBlank()) {
             AppLockScreen(
                 pinHash = state.prefs.appLockPinHash,
@@ -645,14 +703,26 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                     showProfile = true
                 },
                 onToggleUpiSmsImport = { enable ->
-                    if (enable && !smsGranted) {
-                        smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                    if (enable) {
+                        smsEnableRequested = true
+                        if (smsGranted) {
+                            vm.setUpiSmsImportEnabled(true)
+                        } else {
+                            smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                        }
                     } else {
-                        vm.setUpiSmsImportEnabled(enable)
+                        smsEnableRequested = false
+                        showSmsRestrictedGuide = false
+                        vm.setUpiSmsImportEnabled(false)
                     }
                 },
                 onScanUpiSms = {
-                    if (smsGranted) runSmsScan() else smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                    if (smsGranted) {
+                        runSmsScan()
+                    } else {
+                        smsEnableRequested = true
+                        smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                    }
                 },
                 onToggleAutoBillReminders = { enable ->
                     if (enable && !PaymentReminderHelper.hasNotificationPermission(context) &&
@@ -914,6 +984,18 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                     }
                 )
             }
+        }
+
+        if (showSmsRestrictedGuide) {
+            com.example.ui.components.AppConfirmDialog(
+                title = stringResource(R.string.settings_upi_sms_restricted_title),
+                message = stringResource(R.string.settings_upi_sms_restricted_body),
+                confirmText = stringResource(R.string.settings_upi_sms_open_app_info),
+                dismissText = stringResource(R.string.action_cancel),
+                onConfirm = openAppInfoSettings,
+                onDismiss = { showSmsRestrictedGuide = false },
+                confirmTestTag = "sms_open_app_info"
+            )
         }
 
         // Opt-in UPI SMS review — nothing is saved until the user taps Import

@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  checks: write
 
 concurrency:
   group: debug-apk-${{ github.ref_name }}
@@ -71,15 +72,20 @@ jobs:
           path: build.log
           if-no-files-found: ignore
 
-      - name: Report build errors in job summary
+      - name: Publish compiler errors to check run
         if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          {
-            echo "### Build failure log"
-            echo '```'
-            tail -n 120 build.log
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          ERRORS=$(grep -E '^e: |^FAILURE:|Execution failed|What went wrong|error:|^> Task .* FAILED|^Caused by:' build.log | head -n 60 || true)
+          if [ -z "$ERRORS" ]; then ERRORS=$(tail -n 40 build.log); fi
+          CR=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --jq '.check_runs[] | select(.name=="build-debug") | .id' | head -1 || true)
+          if [ -n "$CR" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$CR" \
+              -f 'output[title]=Debug build failed' \
+              -f "output[summary]=$ERRORS" || true
+          fi
 
       - name: Collect universal debug APK
         run: |

@@ -82,7 +82,11 @@ jobs:
             echo "Build failed for commit $GITHUB_SHA on $GITHUB_REF_NAME"
             echo
             echo '```'
-            grep -E '^e: |^FAILURE:|Execution failed|What went wrong|error:|^> Task .* FAILED|^Caused by:' build.log | head -n 80 || tail -n 60 build.log
+            grep -E '^e: |^FAILURE:|Execution failed|What went wrong|error:|^> Task .* FAILED|^Caused by:' build.log | head -n 80 || true
+            echo '--- APK directory ---'
+            find app/build/outputs/apk/debug -maxdepth 2 2>/dev/null | head -40 || true
+            echo '--- build log tail ---'
+            tail -n 40 build.log
             echo '```'
           } > errors.md
           if gh release view debug-latest >/dev/null 2>&1; then

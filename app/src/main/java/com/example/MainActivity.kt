@@ -247,10 +247,10 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
 
     LaunchedEffect(Unit) {
         val host = context.findActivity()
-        if (host?.intent?.getStringExtra(EXTRA_QUICK_ADD) == QUICK_ADD_EXPENSE) {
+        if (host?.intent?.getStringExtra(MainActivity.EXTRA_QUICK_ADD) == MainActivity.QUICK_ADD_EXPENSE) {
             addEntryMode = AddMode.EXPENSE
             showAddEntry = true
-            host.intent.removeExtra(EXTRA_QUICK_ADD)
+            host.intent.removeExtra(MainActivity.EXTRA_QUICK_ADD)
         }
     }
     var addEntryPresetPersonId by remember { mutableStateOf<String?>(null) }

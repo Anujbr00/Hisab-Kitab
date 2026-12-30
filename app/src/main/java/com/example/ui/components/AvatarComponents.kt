@@ -74,10 +74,14 @@ fun avatarDrawableForPreset(presetId: String): Int {
     }
 }
 
+private fun isRemoteAvatarUrl(value: String): Boolean =
+    value.startsWith("https://", ignoreCase = true) || value.startsWith("http://", ignoreCase = true)
+
 /**
  * Renders a person's avatar cleanly:
- * - Verified app users always display their synced profile picture/avatar (`profileAvatarKey`)
- *   with a blue verified badge ring.
+ * - Verified app users display their synced profile photo URL or synced avatar preset
+ *   (`profileAvatarKey`), or a crisp monogram initial with a blue verified ring when
+ *   no profile picture has been synced yet. Never shows a random mismatched portrait.
  * - Non-app users display their custom picked photo, chosen portrait avatar, or a soft
  *   gradient monogram initial.
  */
@@ -89,8 +93,10 @@ fun PersonAvatar(
     showEditBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val syncedKey = person.profileAvatarKey.trim()
+    val effectiveUrl = if (person.verified && isRemoteAvatarUrl(syncedKey)) syncedKey else ""
     val effectivePreset = if (person.verified) {
-        person.profileAvatarKey.ifBlank { profilePresetForName(person.name) }
+        if (effectiveUrl.isNotBlank()) "" else syncedKey
     } else {
         person.avatarPreset
     }
@@ -100,6 +106,7 @@ fun PersonAvatar(
         name = person.name,
         avatarPreset = effectivePreset,
         avatarPhotoPath = effectivePhotoPath,
+        avatarUrl = effectiveUrl,
         size = size,
         showVerifiedRing = person.verified,
         showVerifiedBadge = showVerifiedBadge && person.verified,
@@ -114,6 +121,7 @@ fun ProfileAvatar(
     name: String,
     avatarPreset: String = "",
     avatarPhotoPath: String = "",
+    avatarUrl: String = "",
     size: Dp = 42.dp,
     showVerifiedRing: Boolean = false,
     showVerifiedBadge: Boolean = false,
@@ -144,6 +152,17 @@ fun ProfileAvatar(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
+                }
+                avatarUrl.isNotBlank() && isRemoteAvatarUrl(avatarUrl) -> {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        MonogramAvatar(name = name, size = size)
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = "$name profile picture",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
                 avatarPreset.isNotBlank() -> {
                     PresetAvatarGraphic(

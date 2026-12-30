@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoveToInbox
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Sync
@@ -138,6 +139,8 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onOpenProfile: () -> Unit = {},
     onToggleAutoBillReminders: (Boolean) -> Unit = {},
+    onRegisterPush: (String) -> Unit = {},
+    onUnregisterPush: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -146,6 +149,50 @@ fun SettingsScreen(
     val isSignedIn = prefs.signedInEmail.isNotBlank()
     var confirmImport by remember { mutableStateOf(false) }
     var showCurrencyDialog by remember { mutableStateOf(false) }
+    var showPushDialog by remember { mutableStateOf(false) }
+    if (showPushDialog) {
+        var pushUrl by remember(prefs.pushTopicUrl) { mutableStateOf(prefs.pushTopicUrl) }
+        val trimmed = pushUrl.trim()
+        val validUrl = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        com.example.ui.components.AppDialogCard(
+            title = stringResource(R.string.settings_push_notifications),
+            subtitle = stringResource(R.string.settings_push_subtitle),
+            onDismiss = { showPushDialog = false }
+        ) {
+            com.example.ui.components.AppTextField(
+                value = pushUrl,
+                onValueChange = { pushUrl = it },
+                label = stringResource(R.string.settings_push_label),
+                placeholder = stringResource(R.string.settings_push_placeholder),
+                testTag = "settings_push_url_input"
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            com.example.ui.components.PrimaryPillButton(
+                text = stringResource(R.string.settings_push_save),
+                enabled = validUrl,
+                onClick = {
+                    onRegisterPush(trimmed)
+                    showPushDialog = false
+                },
+                testTag = "settings_push_save_btn"
+            )
+            if (prefs.pushTopicUrl.isNotBlank()) {
+                com.example.ui.components.SecondaryPillButton(
+                    text = stringResource(R.string.settings_push_remove),
+                    onClick = {
+                        onUnregisterPush()
+                        showPushDialog = false
+                    },
+                    testTag = "settings_push_remove_btn"
+                )
+            }
+            com.example.ui.components.SecondaryPillButton(
+                text = stringResource(R.string.action_close),
+                onClick = { showPushDialog = false }
+            )
+        }
+    }
     if (showCurrencyDialog) {
         com.example.ui.components.AppDialogCard(
             title = stringResource(R.string.settings_currency),
@@ -325,6 +372,7 @@ fun SettingsScreen(
                             name = prefs.username.ifBlank { "You" },
                             avatarPreset = prefs.avatarPreset,
                             avatarPhotoPath = prefs.avatarPhotoPath,
+                            avatarUrl = prefs.avatarUrl,
                             size = 58.dp,
                             showEditBadge = true,
                             modifier = Modifier
@@ -427,6 +475,16 @@ fun SettingsScreen(
                                         onClick = { onResolve(false) }
                                     )
                                 }
+                            }
+                            row {
+                                SettingsRow(
+                                    icon = Icons.Outlined.NotificationsActive,
+                                    title = stringResource(R.string.settings_push_notifications),
+                                    subtitle = prefs.pushTopicUrl.ifBlank { stringResource(R.string.settings_push_not_set) },
+                                    trailingValue = "",
+                                    testTag = "settings_push_notifications",
+                                    onClick = { showPushDialog = true }
+                                )
                             }
                             row {
                                 SettingsRow(

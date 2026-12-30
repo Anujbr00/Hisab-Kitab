@@ -32,6 +32,7 @@ class UserPreferencesRepository(private val context: Context) {
         val SIMPLIFY_DEBTS = booleanPreferencesKey("simplify_debts")
         val AVATAR_PRESET = stringPreferencesKey("avatar_preset")
         val AVATAR_PHOTO_PATH = stringPreferencesKey("avatar_photo_path")
+        val AVATAR_URL = stringPreferencesKey("avatar_url")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val APP_LOCK_BIOMETRIC = booleanPreferencesKey("app_lock_biometric")
@@ -41,6 +42,7 @@ class UserPreferencesRepository(private val context: Context) {
         val AUTO_BILL_REMINDERS = booleanPreferencesKey("auto_bill_reminders")
         val APP_CURRENCY = stringPreferencesKey("app_currency")
         val NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notification_permission_asked")
+        val PUSH_TOPIC_URL = stringPreferencesKey("push_topic_url")
     }
 
     private fun profileKey(prefs: Preferences, key: Preferences.Key<String>): Preferences.Key<String> {
@@ -76,6 +78,7 @@ class UserPreferencesRepository(private val context: Context) {
                 upiId = prefs[profileKey(prefs, Keys.UPI_ID)] ?: "",
                 avatarPreset = normalizeAvatarPreset(prefs[profileKey(prefs, Keys.AVATAR_PRESET)] ?: "male_01"),
                 avatarPhotoPath = prefs[profileKey(prefs, Keys.AVATAR_PHOTO_PATH)] ?: "",
+                avatarUrl = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[profileKey(prefs, Keys.AVATAR_URL)].orEmpty(),
                 hideAmounts = prefs[Keys.HIDE_AMOUNTS] ?: false,
                 reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
                 monthStartDay = (prefs[Keys.MONTH_START_DAY] ?: 1).coerceIn(1, 28),
@@ -89,7 +92,8 @@ class UserPreferencesRepository(private val context: Context) {
                 appLanguage = appLanguage,
                 autoBillReminders = prefs[Keys.AUTO_BILL_REMINDERS] ?: false,
                 currency = appCurrency,
-                notificationPermissionAsked = prefs[Keys.NOTIFICATION_PERMISSION_ASKED] ?: false
+                notificationPermissionAsked = prefs[Keys.NOTIFICATION_PERMISSION_ASKED] ?: false,
+                pushTopicUrl = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[profileKey(prefs, Keys.PUSH_TOPIC_URL)].orEmpty()
             )
         }
 
@@ -125,6 +129,16 @@ class UserPreferencesRepository(private val context: Context) {
         context.hisabDataStore.edit {
             it[profileKey(it, Keys.AVATAR_PRESET)] = preset
             it[profileKey(it, Keys.AVATAR_PHOTO_PATH)] = photoPath
+            if (photoPath.isBlank()) {
+                it.remove(profileKey(it, Keys.AVATAR_URL))
+            }
+        }
+    }
+
+    suspend fun setAvatarUrl(url: String) {
+        context.hisabDataStore.edit {
+            val key = profileKey(it, Keys.AVATAR_URL)
+            if (url.isBlank()) it.remove(key) else it[key] = url.trim()
         }
     }
 
@@ -211,6 +225,12 @@ class UserPreferencesRepository(private val context: Context) {
         if (publicId.isBlank()) return
         context.hisabDataStore.edit {
             it[profileKey(it, Keys.PUBLIC_ID)] = publicId.trim()
+        }
+    }
+
+    suspend fun setPushTopicUrl(url: String) {
+        context.hisabDataStore.edit {
+            it[profileKey(it, Keys.PUSH_TOPIC_URL)] = url.trim()
         }
     }
 

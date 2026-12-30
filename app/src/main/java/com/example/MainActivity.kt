@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -466,25 +469,38 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
         ) {
-            AnimatedContent(
-                targetState = state.activeTab,
-                transitionSpec = {
-                    if (state.prefs.reducedMotion) {
-                        fadeIn(tween(120)) togetherWith fadeOut(tween(100))
-                    } else {
-                        val forward = targetState.ordinal >= initialState.ordinal
-                        val enterSlide = slideInHorizontally(
-                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
-                        ) { fullW -> if (forward) fullW / 5 else -fullW / 5 }
-                        val exitSlide = slideOutHorizontally(
-                            animationSpec = tween(220)
-                        ) { fullW -> if (forward) -fullW / 7 else fullW / 7 }
-                        (enterSlide + fadeIn(tween(240))) togetherWith (exitSlide + fadeOut(tween(160)))
+            val pagerState = rememberPagerState(
+                initialPage = state.activeTab.ordinal,
+                pageCount = { MainTab.entries.size }
+            )
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.settledPage }.collect { page ->
+                    val target = MainTab.entries[page]
+                    if (target != vm.uiState.value.activeTab) {
+                        vm.selectTab(target)
                     }
-                },
-                label = "main_tab_transition"
-            ) { tab ->
-                when (tab) {
+                }
+            }
+            LaunchedEffect(state.activeTab) {
+                val targetPage = state.activeTab.ordinal
+                if (pagerState.settledPage != targetPage && pagerState.targetPage != targetPage) {
+                    if (state.prefs.reducedMotion) {
+                        pagerState.scrollToPage(targetPage)
+                    } else {
+                        pagerState.animateScrollToPage(
+                            page = targetPage,
+                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)
+                        )
+                    }
+                }
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 0,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                when (MainTab.entries[page]) {
                     MainTab.HOME -> HomeScreen(
                         fullState = fullState, onCurrency = vm::setCurrency, onReviewShared = { showCloudSocial = true },
                         reviewCount = cloudSocialState.sharedDebts.count { it.status == "disputed" || (it.status == "pending" && !it.createdByMe) } +
@@ -625,6 +641,8 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                 onToggleBiometric = vm::setAppLockBiometric,
                 onChangePin = { pinSetupMode = PinSetupMode.CHANGE },
                 biometricAvailable = biometricSupported,
+                onRegisterPush = vm::registerNtfyPush,
+                onUnregisterPush = vm::unregisterNtfyPush,
                 onOpenAuth = {
                     vm.clearAuthError()
                     showAuthScreen = true

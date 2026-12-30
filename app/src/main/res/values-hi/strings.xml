@@ -296,4 +296,11 @@
     <string name="person_debt_verify">कन्फ़र्म ✓</string>
     <string name="person_debt_remove">हटाएं</string>
     <string name="person_debt_paid_fmt">%1$s %2$s दिया</string>
+    <string name="settings_push_notifications">पुश अलर्ट (ntfy)</string>
+    <string name="settings_push_not_set">सेट नहीं है</string>
+    <string name="settings_push_subtitle">ntfy या UnifiedPush URL से शेयर की गई एंट्री के तुरंत अलर्ट पाएं।</string>
+    <string name="settings_push_label">टॉपिक URL</string>
+    <string name="settings_push_placeholder">https://ntfy.sh/your-private-topic</string>
+    <string name="settings_push_save">रजिस्टर करें</string>
+    <string name="settings_push_remove">हटाएं</string>
 </resources>

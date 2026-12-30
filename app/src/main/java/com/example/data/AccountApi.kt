@@ -80,6 +80,80 @@ internal open class AccountClient(private val baseUrl: String) {
         }
     }
 
+    internal fun resolveOrigin(): String {
+        val rawBase = baseUrl.trim().trim('"', '\'', ' ').trimEnd('/')
+        if (rawBase.isEmpty() || rawBase == "unconfigured") return ""
+        val withScheme = if (rawBase.startsWith("http://", ignoreCase = true) ||
+            rawBase.startsWith("https://", ignoreCase = true)
+        ) rawBase else "https://$rawBase"
+        val schemeEnd = withScheme.indexOf("://")
+        if (schemeEnd == -1) return ""
+        val pathStart = withScheme.indexOf('/', schemeEnd + 3)
+        return if (pathStart == -1) withScheme else withScheme.substring(0, pathStart)
+    }
+
+    private fun parseEnvelope(response: okhttp3.Response): JSONObject {
+        val result = try {
+            JSONObject(response.body?.string().orEmpty())
+        } catch (_: JSONException) {
+            val reason = when (response.code) {
+                404 -> " (not found)"
+                502, 503, 504 -> " (server unavailable)"
+                else -> ""
+            }
+            throw AccountError(
+                response.code,
+                "The account service returned HTTP ${response.code}$reason."
+            )
+        }
+        if (!response.isSuccessful || !result.optBoolean("ok")) {
+            val err = result.optJSONObject("error")
+            val code = err?.optString("code")?.trim()?.ifBlank { null }
+            val message = err?.optString("message")?.trim()?.ifBlank { null }
+                ?: "The account service could not complete the request."
+            throw AccountError(response.code, message, code)
+        }
+        return result.optJSONObject("data") ?: throw IOException("Missing account details")
+    }
+
+    open suspend fun uploadMultipart(
+        path: String,
+        fieldName: String,
+        fileName: String,
+        bytes: ByteArray,
+        contentType: String = "image/jpeg",
+        token: String? = null,
+        method: String = "POST"
+    ): JSONObject = withContext(Dispatchers.IO) {
+        try {
+            val url = resolveUrl(path)
+            val multipart = okhttp3.MultipartBody.Builder()
+                .setType(okhttp3.MultipartBody.FORM)
+                .addFormDataPart(
+                    fieldName,
+                    fileName,
+                    bytes.toRequestBody(contentType.toMediaType())
+                )
+                .build()
+            val builder = try {
+                Request.Builder().url(url)
+            } catch (_: IllegalArgumentException) {
+                throw AccountError(0, "Invalid server URL configured.")
+            }
+            if (token != null) builder.header("Authorization", "Bearer $token")
+            builder.method(method, multipart)
+            client.newCall(builder.build()).execute().use { response ->
+                parseEnvelope(response)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            throw e
+        } catch (t: Throwable) {
+            throw AccountError(0, "${t::class.java.simpleName}: ${t.message ?: "Upload failed"}")
+        }
+    }
+
     open suspend fun request(
         path: String,
         body: JSONObject? = null,
@@ -96,19 +170,7 @@ internal open class AccountClient(private val baseUrl: String) {
             if (token != null) builder.header("Authorization", "Bearer $token")
             builder.method(method, body?.toString()?.toRequestBody("application/json".toMediaType()))
             client.newCall(builder.build()).execute().use { response ->
-                val result = try {
-                    JSONObject(response.body?.string().orEmpty())
-                } catch (_: JSONException) {
-                    throw AccountError(response.code, "The account service returned an unexpected response.")
-                }
-                if (!response.isSuccessful || !result.optBoolean("ok")) {
-                    val err = result.optJSONObject("error")
-                    val code = err?.optString("code")?.trim()?.ifBlank { null }
-                    val message = err?.optString("message")?.trim()?.ifBlank { null }
-                        ?: "The account service could not complete the request."
-                    throw AccountError(response.code, message, code)
-                }
-                result.optJSONObject("data") ?: throw IOException("Missing account details")
+                parseEnvelope(response)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

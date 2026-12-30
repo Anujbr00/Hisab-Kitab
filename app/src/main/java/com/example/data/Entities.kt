@@ -246,6 +246,7 @@ data class UserPrefs(
     val upiId: String = "",
     val avatarPreset: String = "male_01",
     val avatarPhotoPath: String = "",
+    val avatarUrl: String = "",
     val hideAmounts: Boolean = false,
     val reducedMotion: Boolean = false,
     val monthStartDay: Int = 1,
@@ -259,7 +260,8 @@ data class UserPrefs(
     val appLanguage: AppLanguage = AppLanguage.ENGLISH,
     val autoBillReminders: Boolean = false,
     val currency: AppCurrency = AppCurrency.INR,
-    val notificationPermissionAsked: Boolean = false
+    val notificationPermissionAsked: Boolean = false,
+    val pushTopicUrl: String = ""
 )
 
 data class PersonStats(

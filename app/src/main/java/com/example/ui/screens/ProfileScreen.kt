@@ -303,6 +303,7 @@ fun ProfileScreen(
                                         name = prefs.username.ifBlank { "You" },
                                         avatarPreset = prefs.avatarPreset,
                                         avatarPhotoPath = prefs.avatarPhotoPath,
+                                        avatarUrl = prefs.avatarUrl,
                                         size = 108.dp
                                     )
                                 }
@@ -879,6 +880,7 @@ fun ProfileScreen(
                                 name = prefs.username.ifBlank { "You" },
                                 avatarPreset = prefs.avatarPreset,
                                 avatarPhotoPath = prefs.avatarPhotoPath,
+                                avatarUrl = prefs.avatarUrl,
                                 size = 234.dp
                             )
                         }

@@ -235,6 +235,7 @@ fun HomeScreen(
                             name = state.prefs.username.ifBlank { "You" },
                             avatarPreset = state.prefs.avatarPreset,
                             avatarPhotoPath = state.prefs.avatarPhotoPath,
+                            avatarUrl = state.prefs.avatarUrl,
                             size = 34.dp
                         )
                         Text(

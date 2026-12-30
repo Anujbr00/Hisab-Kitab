@@ -296,4 +296,11 @@
     <string name="person_debt_verify">Verify ✓</string>
     <string name="person_debt_remove">Remove</string>
     <string name="person_debt_paid_fmt">Paid %1$s %2$s</string>
+    <string name="settings_push_notifications">Push alerts (ntfy)</string>
+    <string name="settings_push_not_set">Not set</string>
+    <string name="settings_push_subtitle">Receive shared ledger updates via an ntfy or UnifiedPush URL.</string>
+    <string name="settings_push_label">Topic URL</string>
+    <string name="settings_push_placeholder">https://ntfy.sh/your-private-topic</string>
+    <string name="settings_push_save">Register URL</string>
+    <string name="settings_push_remove">Remove URL</string>
 </resources>

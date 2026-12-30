@@ -67,14 +67,20 @@ import com.example.data.formatInr
 import com.example.ui.components.HisabCard
 import com.example.ui.components.HisabLabeledField
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.components.LocalReducedMotion
+import com.example.ui.components.ProfileAvatar
 import com.example.ui.theme.HisabTheme
 import com.example.viewmodel.HisabViewModel
 
@@ -89,12 +95,12 @@ fun CloudSocialSheet(
     onSendRequest: (String) -> Unit,
     onRespondConnection: (connectionId: String, action: String) -> Unit,
     onSendSharedDebt: (counterpartyUserId: String, iAmCreditor: Boolean, amount: Double, note: String) -> Unit,
-    onRespondSharedDebt: (debtId: String, action: String, reasonCode: String, note: String) -> Unit,
+    onRespondSharedDebt: (debtId: String, action: String, reasonCode: String, note: String, suggestedAmountMinor: Long?) -> Unit,
     onSendSharedSettlement: (counterpartyUserId: String, iAmPayer: Boolean, amount: Double, note: String) -> Unit,
     ledger: com.example.viewmodel.HisabUiState,
     account: String,
     onMatch: (com.example.data.CloudSettlement, com.example.data.PersonEntity, String?) -> Unit,
-    onRespondSharedSettlement: (settlementId: String, action: String, reasonCode: String, note: String) -> Unit,
+    onRespondSharedSettlement: (settlementId: String, action: String, reasonCode: String, note: String, suggestedAmountMinor: Long?) -> Unit,
     onOpenInboxItem: (String) -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -103,6 +109,7 @@ fun CloudSocialSheet(
     var searchQuery by remember { mutableStateOf("") }
     var sendTarget by remember { mutableStateOf<CloudConnection?>(null) }
     var sendIsSettlement by remember { mutableStateOf(false) }
+    var disputeTarget by remember { mutableStateOf<DisputeTarget?>(null) }
 
     Box(
         modifier = Modifier
@@ -162,27 +169,61 @@ fun CloudSocialSheet(
 
             val tabLabels = listOf("Inbox (${socialState.inboxItems.count { it.state == "new" }})", "Connections", "Shared")
             val tabIcons = listOf(Icons.Outlined.Inbox, Icons.Outlined.Group, Icons.Outlined.ReceiptLong)
+            val reducedMotion = LocalReducedMotion.current
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp).selectableGroup()
-                    .background(colors.card2, CircleShape).padding(4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .selectableGroup()
+                    .clip(CircleShape)
+                    .background(colors.card2, CircleShape)
+                    .border(1.dp, colors.border, CircleShape)
+                    .padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabLabels.forEachIndexed { index, label ->
                     val selected = index == tabIndex
+                    val weight by animateFloatAsState(
+                        targetValue = if (selected) 1.7f else 0.65f,
+                        animationSpec = if (reducedMotion) snap() else spring(
+                            dampingRatio = 0.86f,
+                            stiffness = 460f
+                        ),
+                        label = "cloud_tab_weight_$index"
+                    )
                     val tint = if (selected) colors.primaryButtonFg else colors.textMuted
-                    Row(
-                        Modifier.clip(CircleShape)
-                            .background(if (selected) colors.primaryButtonBg else colors.card2)
+                    Box(
+                        modifier = Modifier
+                            .weight(weight)
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) colors.primaryButtonBg else Color.Transparent)
                             .testTag("cloud_social_tab_$index")
-                            .selectable(selected, role = Role.Tab) { tabIndex = index }
-                            .then(if (LocalReducedMotion.current) Modifier else Modifier.animateContentSize())
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .selectable(selected, role = Role.Tab) { tabIndex = index },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(tabIcons[index], if (selected) null else label, tint = tint, modifier = Modifier.size(22.dp))
-                        if (selected) Text(label, color = tint, style = MaterialTheme.typography.labelLarge)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = tabIcons[index],
+                                contentDescription = if (selected) null else label,
+                                tint = tint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (selected) {
+                                Text(
+                                    text = label,
+                                    color = tint,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -252,14 +293,18 @@ fun CloudSocialSheet(
                                             Button(
                                                 onClick = {
                                                     onOpenInboxItem(item.id)
-                                                    onRespondSharedDebt(item.subjectId, "confirm", "other", "")
+                                                    onRespondSharedDebt(item.subjectId, "confirm", "other", "", null)
                                                 },
                                                 colors = ButtonDefaults.buttonColors(containerColor = colors.green)
                                             ) { Text("Confirm") }
                                             OutlinedButton(
                                                 onClick = {
                                                     onOpenInboxItem(item.id)
-                                                    onRespondSharedDebt(item.subjectId, "dispute", "amount_incorrect", "")
+                                                    disputeTarget = DisputeTarget(
+                                                        id = item.subjectId,
+                                                        isSettlement = false,
+                                                        currencyCode = item.currencyCode.ifBlank { "INR" }
+                                                    )
                                                 }
                                             ) { Text("Dispute") }
                                         }
@@ -269,14 +314,18 @@ fun CloudSocialSheet(
                                             Button(
                                                 onClick = {
                                                     onOpenInboxItem(item.id)
-                                                    onRespondSharedSettlement(item.subjectId, "confirm", "other", "")
+                                                    onRespondSharedSettlement(item.subjectId, "confirm", "other", "", null)
                                                 },
                                                 colors = ButtonDefaults.buttonColors(containerColor = colors.green)
                                             ) { Text("Confirm") }
                                             OutlinedButton(
                                                 onClick = {
                                                     onOpenInboxItem(item.id)
-                                                    onRespondSharedSettlement(item.subjectId, "dispute", "amount_incorrect", "")
+                                                    disputeTarget = DisputeTarget(
+                                                        id = item.subjectId,
+                                                        isSettlement = true,
+                                                        currencyCode = item.currencyCode.ifBlank { "INR" }
+                                                    )
                                                 }
                                             ) { Text("Dispute") }
                                         }
@@ -315,22 +364,56 @@ fun CloudSocialSheet(
                                             contentColor = colors.primaryButtonFg
                                         )
                                     ) { Text("Lookup") }
-                                    if (socialState.lookupResult != null && socialState.lookupQuery == searchQuery.trim()) {
+                                    val lookupUser = socialState.lookupResult?.takeIf { socialState.lookupQuery == searchQuery.trim() }
+                                    val existingConn = lookupUser?.let { u ->
+                                        socialState.connections.firstOrNull {
+                                            it.publicId.equals(u.publicId, ignoreCase = true) || it.userId == u.userId
+                                        }
+                                    }
+                                    if (lookupUser != null && existingConn == null) {
                                         Button(
                                             onClick = { onSendRequest(socialState.lookupQuery) },
-                                            enabled = !socialState.busy && socialState.lookupResult.userId != account,
+                                            enabled = !socialState.busy && lookupUser.userId != account,
                                             colors = ButtonDefaults.buttonColors(containerColor = colors.blue)
                                         ) { Text("Send Request") }
                                     }
                                 }
                                 socialState.lookupResult?.takeIf { socialState.lookupQuery == searchQuery.trim() }?.let { user ->
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    ConnectionMotion(user.userId, Modifier.size(46.dp).clip(CircleShape))
-                                    Text(
-                                        text = "${user.displayName} (${user.publicId})",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = colors.green
-                                    )
+                                    val existingConn = socialState.connections.firstOrNull {
+                                        it.publicId.equals(user.publicId, ignoreCase = true) || it.userId == user.userId
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        ProfileAvatar(
+                                            name = user.displayName.ifBlank { user.publicId },
+                                            avatarPreset = user.avatarPreset,
+                                            avatarUrl = user.avatarUrl,
+                                            size = 40.dp,
+                                            showVerifiedRing = true,
+                                            showVerifiedBadge = true
+                                        )
+                                        Column {
+                                            Text(
+                                                text = "${user.displayName} (${user.publicId})",
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = colors.green
+                                            )
+                                            if (existingConn != null) {
+                                                Text(
+                                                    text = when (existingConn.status) {
+                                                        "accepted" -> "Already connected · shown in People"
+                                                        "pending" -> "Connection request pending"
+                                                        else -> "Status: ${existingConn.status}"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.textMuted
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                                 socialState.lookupError?.let { err ->
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -343,9 +426,17 @@ fun CloudSocialSheet(
                             HisabCard {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    ProfileAvatar(
+                                        name = conn.displayName.ifBlank { conn.publicId },
+                                        avatarPreset = conn.avatarPreset,
+                                        avatarUrl = conn.avatarUrl,
+                                        size = 40.dp,
+                                        showVerifiedRing = conn.status == "accepted",
+                                        showVerifiedBadge = conn.status == "accepted"
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = conn.displayName.ifBlank { conn.publicId },
@@ -443,59 +534,40 @@ fun CloudSocialSheet(
                                         color = if (debt.iAmCreditor) colors.green else colors.red
                                     )
                                 }
+                                debt.disputed?.let { dispute ->
+                                    DisputeDetailsBanner(currencyCode = debt.currencyCode, dispute = dispute)
+                                }
                                 if (debt.status != "cancelled") {
-                                    var correction by remember(debt.id) { mutableStateOf<String?>(null) }
-                                    debt.corrections.forEach { c ->
-                                        Text("${debt.currencyCode} ${c.from / 100.0} → ${c.to / 100.0} · ${c.status}")
-                                        if (!c.mine && c.status == "pending") androidx.compose.material3.TextButton(onClick = {
-                                            onRespondSharedDebt(debt.id, "proposal", "accept", c.id)
-                                        }) { Text("Accept correction") }
-                                    }
-                                    androidx.compose.material3.TextButton(onClick = { correction = "" }) { Text("Propose correction") }
-                                    correction?.let { value ->
-                                        val validCorrection = value.matches(Regex("[0-9]{1,12}(\\.[0-9]{1,2})?")) && (value.toDoubleOrNull() ?: 0.0) > 0
-                                        com.example.ui.components.AppDialogCard(
-                                            title = "Propose a corrected amount",
-                                            subtitle = "Your contact can review and accept this updated amount.",
-                                            onDismiss = { correction = null }
-                                        ) {
-                                            com.example.ui.components.AppTextField(
-                                                value = value,
-                                                onValueChange = { correction = it },
-                                                label = "Amount (${debt.currencyCode})",
-                                                placeholder = "0",
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                                            )
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            com.example.ui.components.PrimaryPillButton(
-                                                text = "Propose",
-                                                enabled = validCorrection,
-                                                onClick = {
-                                                    onRespondSharedDebt(debt.id, "proposal", "amount", value)
-                                                    correction = null
-                                                }
-                                            )
-                                            com.example.ui.components.SecondaryPillButton(
-                                                text = "Cancel",
-                                                onClick = { correction = null }
-                                            )
+                                    CorrectionProposalsSection(
+                                        id = debt.id,
+                                        currencyCode = debt.currencyCode,
+                                        corrections = debt.corrections,
+                                        onAccept = { proposalId ->
+                                            onRespondSharedDebt(debt.id, "proposal", "accept", proposalId, null)
+                                        },
+                                        onPropose = { value ->
+                                            onRespondSharedDebt(debt.id, "proposal", "amount", value, null)
                                         }
-                                    }
+                                    )
                                 }
                                 if (debt.status == "pending") {
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (debt.createdByMe) {
-                                            OutlinedButton(onClick = { onRespondSharedDebt(debt.id, "cancel", "other", "") }) {
+                                            OutlinedButton(onClick = { onRespondSharedDebt(debt.id, "cancel", "other", "", null) }) {
                                                 Text("Cancel")
                                             }
                                         } else {
                                             Button(
-                                                onClick = { onRespondSharedDebt(debt.id, "confirm", "other", "") },
+                                                onClick = { onRespondSharedDebt(debt.id, "confirm", "other", "", null) },
                                                 colors = ButtonDefaults.buttonColors(containerColor = colors.green)
                                             ) { Text("Confirm") }
                                             OutlinedButton(onClick = {
-                                                onRespondSharedDebt(debt.id, "dispute", "amount_incorrect", "")
+                                                disputeTarget = DisputeTarget(
+                                                    id = debt.id,
+                                                    isSettlement = false,
+                                                    currencyCode = debt.currencyCode
+                                                )
                                             }) { Text("Dispute") }
                                         }
                                     }
@@ -577,20 +649,40 @@ fun CloudSocialSheet(
                                         }
                                     }
                                 }
+                                s.disputed?.let { dispute ->
+                                    DisputeDetailsBanner(currencyCode = s.currencyCode, dispute = dispute)
+                                }
+                                if (s.status != "cancelled") {
+                                    CorrectionProposalsSection(
+                                        id = s.id,
+                                        currencyCode = s.currencyCode,
+                                        corrections = s.corrections,
+                                        onAccept = { proposalId ->
+                                            onRespondSharedSettlement(s.id, "proposal", "accept", proposalId, null)
+                                        },
+                                        onPropose = { value ->
+                                            onRespondSharedSettlement(s.id, "proposal", "amount", value, null)
+                                        }
+                                    )
+                                }
                                 if (s.status == "pending") {
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (s.createdByMe) {
-                                            OutlinedButton(onClick = { onRespondSharedSettlement(s.id, "cancel", "other", "") }) {
+                                            OutlinedButton(onClick = { onRespondSharedSettlement(s.id, "cancel", "other", "", null) }) {
                                                 Text("Cancel")
                                             }
                                         } else {
                                             Button(
-                                                onClick = { onRespondSharedSettlement(s.id, "confirm", "other", "") },
+                                                onClick = { onRespondSharedSettlement(s.id, "confirm", "other", "", null) },
                                                 colors = ButtonDefaults.buttonColors(containerColor = colors.green)
                                             ) { Text("Confirm") }
                                             OutlinedButton(onClick = {
-                                                onRespondSharedSettlement(s.id, "dispute", "amount_incorrect", "")
+                                                disputeTarget = DisputeTarget(
+                                                    id = s.id,
+                                                    isSettlement = true,
+                                                    currencyCode = s.currencyCode
+                                                )
                                             }) { Text("Dispute") }
                                         }
                                     }
@@ -654,6 +746,231 @@ fun CloudSocialSheet(
                 onClick = { sendTarget = null }
             )
         }
+    }
+    disputeTarget?.let { target ->
+        DisputeEntryDialog(
+            currencyCode = target.currencyCode,
+            onDismiss = { disputeTarget = null },
+            onSubmit = { reasonCode, note, suggestedAmountMinor ->
+                if (target.isSettlement) {
+                    onRespondSharedSettlement(target.id, "dispute", reasonCode, note, suggestedAmountMinor)
+                } else {
+                    onRespondSharedDebt(target.id, "dispute", reasonCode, note, suggestedAmountMinor)
+                }
+                disputeTarget = null
+            }
+        )
+    }
+}
+
+private data class DisputeTarget(
+    val id: String,
+    val isSettlement: Boolean,
+    val currencyCode: String
+)
+
+@Composable
+private fun DisputeDetailsBanner(
+    currencyCode: String,
+    dispute: com.example.data.CloudDispute
+) {
+    val colors = HisabTheme.colors
+    Spacer(modifier = Modifier.height(8.dp))
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.redSoft,
+        border = BorderStroke(1.dp, colors.red.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("cloud_dispute_details")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "Disputed · ${dispute.reasonLabel}",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.red
+            )
+            if (dispute.suggestedAmountMinor != null && dispute.suggestedAmountMinor > 0L) {
+                Text(
+                    text = "Suggested amount: $currencyCode ${dispute.suggestedAmountMinor / 100.0}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.text
+                )
+            }
+            if (dispute.note.isNotBlank()) {
+                Text(
+                    text = dispute.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CorrectionProposalsSection(
+    id: String,
+    currencyCode: String,
+    corrections: List<com.example.data.Correction>,
+    onAccept: (proposalId: String) -> Unit,
+    onPropose: (amountStr: String) -> Unit
+) {
+    val colors = HisabTheme.colors
+    var correction by remember(id) { mutableStateOf<String?>(null) }
+    if (corrections.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+    corrections.forEach { c ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "$currencyCode ${c.from / 100.0} → ${c.to / 100.0} · ${c.status}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+                modifier = Modifier.weight(1f)
+            )
+            if (!c.mine && c.status == "pending") {
+                TextButton(
+                    onClick = { onAccept(c.id) },
+                    modifier = Modifier.testTag("cloud_accept_correction_${c.id}")
+                ) {
+                    Text("Accept correction")
+                }
+            }
+        }
+    }
+    TextButton(
+        onClick = { correction = "" },
+        modifier = Modifier.testTag("cloud_propose_correction_$id")
+    ) {
+        Text("Propose correction")
+    }
+    correction?.let { value ->
+        val validCorrection = value.matches(Regex("[0-9]{1,12}(\\.[0-9]{1,2})?")) &&
+            (value.toDoubleOrNull() ?: 0.0) > 0
+        com.example.ui.components.AppDialogCard(
+            title = "Propose a corrected amount",
+            subtitle = "Your contact can review and accept this updated amount.",
+            onDismiss = { correction = null }
+        ) {
+            com.example.ui.components.AppTextField(
+                value = value,
+                onValueChange = { correction = it },
+                label = "Amount ($currencyCode)",
+                placeholder = "0",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                testTag = "cloud_correction_amount"
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            com.example.ui.components.PrimaryPillButton(
+                text = "Propose",
+                enabled = validCorrection,
+                onClick = {
+                    onPropose(value)
+                    correction = null
+                },
+                testTag = "cloud_correction_submit"
+            )
+            com.example.ui.components.SecondaryPillButton(
+                text = "Cancel",
+                onClick = { correction = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DisputeEntryDialog(
+    currencyCode: String,
+    onDismiss: () -> Unit,
+    onSubmit: (reasonCode: String, note: String, suggestedAmountMinor: Long?) -> Unit
+) {
+    val colors = HisabTheme.colors
+    val reasons = listOf(
+        "amount_incorrect" to "Wrong amount",
+        "not_mine" to "Not mine",
+        "already_paid" to "Already paid",
+        "other" to "Other"
+    )
+    var selectedReason by remember { mutableStateOf("amount_incorrect") }
+    var note by remember { mutableStateOf("") }
+    var suggestedAmount by remember { mutableStateOf("") }
+    val validSuggested = suggestedAmount.isBlank() ||
+        (suggestedAmount.matches(Regex("[0-9]{1,12}(\\.[0-9]{1,2})?")) &&
+            (suggestedAmount.toDoubleOrNull() ?: 0.0) > 0)
+
+    com.example.ui.components.AppDialogCard(
+        title = "Dispute entry",
+        subtitle = "Choose a reason so your contact can review and resolve it.",
+        onDismiss = onDismiss
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            reasons.forEach { (code, label) ->
+                val selected = selectedReason == code
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) colors.redSoft else colors.card,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) colors.red.copy(alpha = 0.45f) else colors.border
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .testTag("cloud_dispute_reason_$code")
+                        .clickable { selectedReason = code }
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        color = if (selected) colors.red else colors.text,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
+                    )
+                }
+            }
+        }
+        if (selectedReason == "amount_incorrect") {
+            com.example.ui.components.AppTextField(
+                value = suggestedAmount,
+                onValueChange = { suggestedAmount = it },
+                label = "Suggested amount ($currencyCode, optional)",
+                placeholder = "0",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                testTag = "cloud_dispute_suggested_amount"
+            )
+        }
+        com.example.ui.components.AppTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = "Note (optional)",
+            placeholder = "Explain the issue",
+            testTag = "cloud_dispute_note"
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        com.example.ui.components.PrimaryPillButton(
+            text = "Submit dispute",
+            enabled = validSuggested,
+            onClick = {
+                val suggestedMinor = if (selectedReason == "amount_incorrect" && suggestedAmount.isNotBlank()) {
+                    com.example.data.minorUnits(suggestedAmount.toDouble())
+                } else null
+                onSubmit(selectedReason, note.trim(), suggestedMinor)
+            },
+            testTag = "cloud_dispute_submit"
+        )
+        com.example.ui.components.SecondaryPillButton(
+            text = "Cancel",
+            onClick = onDismiss
+        )
     }
 }
 

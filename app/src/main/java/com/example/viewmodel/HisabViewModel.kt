@@ -240,7 +240,9 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             throw e
         } catch (e: com.example.data.AccountError) {
             if (e.status == 401) repo.refreshSession()
-            _syncStatus.value = "Sync paused. Sign in or try again."
+            val detail = if (e.status > 0) " (HTTP ${e.status})" else ""
+            _syncStatus.value = if (e.status == 401) "Sync paused. Sign in again."
+                else "Sync paused$detail. Your changes are saved on this device."
         } catch (e: Exception) {
             _syncStatus.value = "Sync paused. Your changes are saved on this device."
         } finally {
@@ -356,6 +358,11 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                     val inbox = inboxRequest.await().getOrNull()
                     var refreshFailed = conns == null || debts == null || settlements == null ||
                         inbox == null || myUserId.isBlank()
+                    if (conns != null) {
+                        val myPublicId = uiState.value.prefs.publicId
+                        runCatching { repo.syncAcceptedConnections(conns, myPublicId) }
+                            .onFailure { refreshFailed = true }
+                    }
                     val cloudDebtIds = debts.orEmpty().mapTo(mutableSetOf()) { it.id }
                     val cloudSettlementIds = settlements.orEmpty().mapTo(mutableSetOf()) { it.id }
                     var mergedDebtIds: Set<String>? = null
@@ -520,11 +527,17 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
     }
 
-    fun respondSharedDebt(debtId: String, action: String, reasonCode: String = "other", note: String = "") {
+    fun respondSharedDebt(
+        debtId: String,
+        action: String,
+        reasonCode: String = "other",
+        note: String = "",
+        suggestedAmountMinor: Long? = null
+    ) {
         viewModelScope.launch {
             val token = repo.prefs.sessionToken() ?: return@launch
             runCatching {
-                com.example.data.CloudSocialApi.actOnDebt(token, debtId, action, reasonCode, note)
+                com.example.data.CloudSocialApi.actOnDebt(token, debtId, action, reasonCode, note, suggestedAmountMinor)
             }.onSuccess {
                 showToast(
                     when (action) {
@@ -579,15 +592,17 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         settlementId: String,
         action: String,
         reasonCode: String = "other",
-        note: String = ""
+        note: String = "",
+        suggestedAmountMinor: Long? = null
     ) {
         viewModelScope.launch {
             val token = repo.prefs.sessionToken() ?: return@launch
             runCatching {
-                com.example.data.CloudSocialApi.actOnSettlement(token, settlementId, action, reasonCode, note)
+                com.example.data.CloudSocialApi.actOnSettlement(token, settlementId, action, reasonCode, note, suggestedAmountMinor)
             }.onSuccess {
                 showToast(
                     when (action) {
+                        "proposal" -> "Correction updated"
                         "confirm" -> "Settlement confirmed"
                         "dispute" -> "Settlement disputed"
                         else -> "Settlement cancelled"
@@ -613,16 +628,43 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
 
     fun registerNtfyPush(topicUrl: String) {
         val clean = topicUrl.trim()
-        if (clean.isEmpty()) return
+        if (!clean.startsWith("http://", ignoreCase = true) &&
+            !clean.startsWith("https://", ignoreCase = true)
+        ) {
+            showToast("Enter a valid https:// ntfy or UnifiedPush URL")
+            return
+        }
         viewModelScope.launch {
-            val token = repo.prefs.sessionToken() ?: return@launch
+            val token = repo.prefs.sessionToken() ?: run {
+                showToast("Sign in to register push notifications")
+                return@launch
+            }
             runCatching {
                 com.example.data.CloudSocialApi.registerPush(token, clean, "ntfy")
             }.onSuccess {
+                repo.prefs.setPushTopicUrl(clean)
                 showToast("Push notifications registered")
             }.onFailure {
                 showToast(it.message ?: "Could not register push")
             }
+        }
+    }
+
+    fun unregisterNtfyPush() {
+        val current = uiState.value.prefs.pushTopicUrl.trim()
+        if (current.isEmpty()) return
+        viewModelScope.launch {
+            val token = repo.prefs.sessionToken()
+            if (token != null) {
+                runCatching {
+                    com.example.data.CloudSocialApi.unregisterPush(token, current)
+                }.onFailure {
+                    showToast(it.message ?: "Could not remove push endpoint")
+                    return@launch
+                }
+            }
+            repo.prefs.setPushTopicUrl("")
+            showToast("Push notifications removed")
         }
     }
 
@@ -1009,7 +1051,26 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             AvatarStorage.deleteFileQuietly(prevPath)
         }
         repo.prefs.setAvatar(avatarPreset, avatarPhotoPath)
-        showToast("Profile avatar updated")
+        val signedIn = uiState.value.prefs.signedInEmail.isNotBlank()
+        if (avatarPhotoPath.isNotBlank() && signedIn) {
+            val upload = repo.uploadCloudAvatar(avatarPhotoPath)
+            upload.onSuccess {
+                showToast("Profile photo synced")
+                refreshCloudSocial()
+            }.onFailure { err ->
+                showToast("Saved on this device, but photo sync failed: ${err.message ?: "try again"}")
+            }
+        } else if (signedIn) {
+            if (uiState.value.prefs.avatarUrl.isNotBlank() || prevPath.isNotBlank()) {
+                repo.deleteCloudAvatar()
+            }
+            if (avatarPreset.isNotBlank()) {
+                repo.updateCloudAvatarPreset(avatarPreset)
+            }
+            showToast("Profile avatar updated")
+        } else {
+            showToast("Profile avatar updated")
+        }
     }
 
     fun setAutoBillReminders(enabled: Boolean) = viewModelScope.launch {
@@ -1199,21 +1260,37 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     ) = viewModelScope.launch {
         if (name.isBlank()) return@launch
         val cleanId = if (verified) publicId.trim().uppercase() else ""
+        val matchingConn = if (verified && cleanId.isNotBlank()) {
+            _cloudSocial.value.connections.firstOrNull {
+                it.publicId.equals(cleanId, ignoreCase = true)
+            }
+        } else null
+        val syncedAvatar = matchingConn?.let { it.avatarUrl.ifBlank { it.avatarPreset } }.orEmpty()
         val created = repo.addPerson(
             name = name,
             verified = verified,
             avatarPreset = avatarPreset,
             avatarPhotoPath = avatarPhotoPath,
-            profileAvatarKey = if (verified) profilePresetForName(name) else "",
+            profileAvatarKey = if (verified) syncedAvatar else "",
             publicId = cleanId
         )
         onCreated(created)
-        showToast("Added ${created.name}")
-        if (verified && cleanId.isNotBlank() && uiState.value.prefs.signedInEmail.isNotBlank()) {
+        showToast(
+            if (matchingConn?.status == "accepted") "${created.name} is already connected"
+            else "Added ${created.name}"
+        )
+        if (verified && cleanId.isNotBlank() &&
+            matchingConn?.status != "accepted" &&
+            matchingConn?.status != "pending" &&
+            uiState.value.prefs.signedInEmail.isNotBlank()
+        ) {
             val token = repo.prefs.sessionToken()
             if (token != null) {
                 runCatching { com.example.data.CloudSocialApi.requestConnection(token, cleanId) }
                     .onSuccess { refreshCloudSocial() }
+                    .onFailure {
+                        showToast("Saved ${created.name}, but connection request failed: ${it.message ?: "try again later"}")
+                    }
             }
         }
     }
@@ -1264,7 +1341,7 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
             .put("amount_minor", minor).put("currency_code", currency.code)
         if (settlement) body.put("i_am_payer", entry.dir == "i_returned").put("paid_on", entry.date)
         else body.put("i_am_creditor", entry.dir == "they_owe").put("entry_date", entry.date)
-        if (!settlement && entry.note.isNotBlank()) body.put("note", entry.note)
+        if (entry.note.isNotBlank()) body.put("note", entry.note)
         sync.queueShare(if (settlement) "cloud/settlements" else "cloud/debts", body)
         // Mark the row before sending so an offline failure cannot leave an editable, unguarded
         // copy that could later be shared a second time.

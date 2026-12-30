@@ -9,7 +9,9 @@ import org.json.JSONObject
 data class CloudUserLookup(
     val userId: String,
     val publicId: String,
-    val displayName: String
+    val displayName: String,
+    val avatarPreset: String = "",
+    val avatarUrl: String = ""
 )
 
 data class CloudConnection(
@@ -19,7 +21,9 @@ data class CloudConnection(
     val displayName: String,
     val status: String,     // accepted | pending | blocked
     val direction: String,   // incoming | outgoing
-    val lastReminder: CloudDelivery? = null
+    val lastReminder: CloudDelivery? = null,
+    val avatarPreset: String = "",
+    val avatarUrl: String = ""
 )
 
 data class CloudDelivery(
@@ -39,6 +43,20 @@ data class CloudDelivery(
 
 data class Correction(val id: String, val from: Long, val to: Long, val status: String, val mine: Boolean)
 
+data class CloudDispute(
+    val reasonCode: String,
+    val note: String = "",
+    val suggestedAmountMinor: Long? = null
+) {
+    val reasonLabel: String
+        get() = when (reasonCode) {
+            "amount_incorrect" -> "Wrong amount"
+            "not_mine" -> "Not mine"
+            "already_paid" -> "Already paid"
+            else -> "Other"
+        }
+}
+
 data class CloudDebt(
     val id: String,
     val creditorUserId: String,
@@ -52,7 +70,8 @@ data class CloudDebt(
     val createdByMe: Boolean,
     val iAmCreditor: Boolean,
     val corrections: List<Correction>,
-    val delivery: CloudDelivery
+    val delivery: CloudDelivery,
+    val disputed: CloudDispute? = null
 ) {
     val amountRupees: Double get() = amountMinor / 100.0
 }
@@ -69,7 +88,9 @@ data class CloudSettlement(
     val status: String, // pending | confirmed | disputed | cancelled
     val createdByMe: Boolean,
     val iAmPayer: Boolean,
-    val delivery: CloudDelivery
+    val delivery: CloudDelivery,
+    val corrections: List<Correction> = emptyList(),
+    val disputed: CloudDispute? = null
 ) {
     val amountRupees: Double get() = amountMinor / 100.0
 }
@@ -94,8 +115,174 @@ internal object CloudSocialApi {
     private fun enc(value: String): String = URLEncoder.encode(value.trim(), "UTF-8")
 
     private fun deliveryOf(obj: JSONObject?): CloudDelivery = CloudDelivery(
-        deliveredAt = obj?.takeUnless { it.isNull("delivered_at") }?.getString("delivered_at").orEmpty(),
-        openedAt = obj?.takeUnless { it.isNull("opened_at") }?.getString("opened_at").orEmpty()
+        deliveredAt = obj?.takeUnless { it.isNull("delivered_at") }?.optString("delivered_at").orEmpty(),
+        openedAt = obj?.takeUnless { it.isNull("opened_at") }?.optString("opened_at").orEmpty()
+    )
+
+    internal fun parseProposals(history: JSONArray?, myUserId: String): List<Correction> {
+        if (history == null) return emptyList()
+        return (0 until history.length()).map { n ->
+            history.getJSONObject(n).let { p ->
+                Correction(
+                    id = p.getString("id"),
+                    from = p.optLong("from"),
+                    to = p.optLong("to"),
+                    status = p.optString("status", "pending"),
+                    mine = p.optString("proposer") == myUserId
+                )
+            }
+        }
+    }
+
+    internal fun parseDispute(obj: JSONObject?): CloudDispute? {
+        if (obj == null) return null
+        val code = obj.optString("reason_code").trim()
+        if (code.isBlank()) return null
+        val suggested = if (obj.has("suggested_amount_minor") && !obj.isNull("suggested_amount_minor")) {
+            obj.optLong("suggested_amount_minor").takeIf { it > 0L }
+        } else null
+        return CloudDispute(
+            reasonCode = code,
+            note = obj.takeUnless { it.isNull("note") }?.optString("note").orEmpty().trim(),
+            suggestedAmountMinor = suggested
+        )
+    }
+
+    internal fun parseDebtJson(o: JSONObject, myUserId: String): CloudDebt {
+        val cred = o.optString("creditor_user_id")
+        val debt = o.optString("debtor_user_id")
+        val author = o.optString("author_user_id", o.optString("created_by_user_id"))
+        return CloudDebt(
+            id = o.getString("id"),
+            creditorUserId = cred,
+            debtorUserId = debt,
+            counterpartyName = o.optJSONObject("counterparty")?.optString("display_name").orEmpty()
+                .ifBlank { o.optString("counterparty_display_name") }
+                .ifBlank { o.optString("counterparty_name") },
+            amountMinor = o.optLong("amount_minor"),
+            currencyCode = o.optString("currency_code", "INR"),
+            note = o.optString("note"),
+            entryDate = o.optString("entry_date"),
+            status = o.optString("status", "pending"),
+            createdByMe = author == myUserId || o.optBoolean("created_by_me", false),
+            iAmCreditor = cred == myUserId,
+            corrections = parseProposals(o.optJSONArray("proposals"), myUserId),
+            delivery = deliveryOf(o.optJSONObject("delivery")),
+            disputed = parseDispute(o.optJSONObject("disputed"))
+        )
+    }
+
+    internal fun parseSettlementJson(o: JSONObject, myUserId: String): CloudSettlement {
+        val payer = o.optString("payer_user_id")
+        val receiver = o.optString("receiver_user_id")
+        val author = o.optString("author_user_id", o.optString("created_by_user_id"))
+        return CloudSettlement(
+            id = o.getString("id"),
+            payerUserId = payer,
+            receiverUserId = receiver,
+            counterpartyName = o.optJSONObject("counterparty")?.optString("display_name").orEmpty()
+                .ifBlank { o.optString("counterparty_display_name") }
+                .ifBlank { o.optString("counterparty_name") },
+            amountMinor = o.optLong("amount_minor"),
+            currencyCode = o.optString("currency_code", "INR"),
+            note = o.optString("note"),
+            paidOn = o.optString("paid_on"),
+            status = o.optString("status", "pending"),
+            createdByMe = author == myUserId || o.optBoolean("created_by_me", false),
+            iAmPayer = payer == myUserId,
+            delivery = deliveryOf(o.optJSONObject("delivery")),
+            corrections = parseProposals(o.optJSONArray("proposals"), myUserId),
+            disputed = parseDispute(o.optJSONObject("disputed"))
+        )
+    }
+
+    internal fun buildActionBody(
+        action: String,
+        reasonCode: String = "other",
+        note: String = "",
+        suggestedAmountMinor: Long? = null
+    ): JSONObject {
+        val body = JSONObject()
+        if (action == "proposal") {
+            if (reasonCode == "accept") body.put("accept_id", note)
+            else body.put("amount_minor", minorUnits(note.toDouble()))
+        }
+        if (action == "dispute") {
+            body.put("reason_code", reasonCode)
+            if (note.isNotBlank()) body.put("note", note.trim())
+            if (suggestedAmountMinor != null && suggestedAmountMinor > 0L) {
+                body.put("suggested_amount_minor", suggestedAmountMinor)
+            }
+        }
+        return body
+    }
+
+    internal fun parseAvatarPreset(obj: JSONObject): String {
+        val raw = obj.takeUnless { it.isNull("avatar_preset") }?.optString("avatar_preset").orEmpty().trim()
+        if (raw.isEmpty()) return ""
+        val validLegacy = setOf("fox", "alex", "cat", "maya", "panda", "arjun", "bear", "kabir", "owl", "zoya", "bunny", "priya", "frog", "dev", "shiba", "nina")
+        return if (AvatarPresets.any { it.id == raw } || raw in validLegacy) {
+            normalizeAvatarPreset(raw)
+        } else {
+            ""
+        }
+    }
+
+    internal fun parseAvatarUrl(obj: JSONObject, origin: String = AccountApi.resolveOrigin()): String {
+        val raw = obj.takeUnless { it.isNull("avatar_url") }?.optString("avatar_url").orEmpty().trim()
+            .ifBlank { obj.takeUnless { it.isNull("photo_url") }?.optString("photo_url").orEmpty().trim() }
+        return when {
+            raw.startsWith("https://", ignoreCase = true) || raw.startsWith("http://", ignoreCase = true) -> raw
+            raw.startsWith("/") && origin.isNotBlank() -> "$origin$raw"
+            else -> ""
+        }
+    }
+
+    internal suspend fun uploadAvatar(
+        api: AccountClient,
+        token: String,
+        bytes: ByteArray,
+        fileName: String = "avatar.jpg",
+        contentType: String = "image/jpeg"
+    ): JSONObject {
+        return try {
+            api.uploadMultipart(
+                path = "cloud/me/avatar",
+                fieldName = "avatar",
+                fileName = fileName,
+                bytes = bytes,
+                contentType = contentType,
+                token = token,
+                method = "POST"
+            )
+        } catch (e: AccountError) {
+            val hint = (e.message.orEmpty() + " " + e.code.orEmpty()).lowercase()
+            if ((e.status == 400 || e.status == 422) && hint.contains("file")) {
+                api.uploadMultipart(
+                    path = "cloud/me/avatar",
+                    fieldName = "file",
+                    fileName = fileName,
+                    bytes = bytes,
+                    contentType = contentType,
+                    token = token,
+                    method = "POST"
+                )
+            } else {
+                throw e
+            }
+        }
+    }
+
+    internal fun parseConnectionJson(o: JSONObject): CloudConnection = CloudConnection(
+        id = o.optString("id").ifBlank { o.optString("connection_id") },
+        userId = o.optString("user_id"),
+        publicId = o.optString("public_id"),
+        displayName = o.optString("display_name"),
+        status = o.optString("status"),
+        direction = o.optString("direction"),
+        lastReminder = o.optJSONObject("last_reminder")?.let(::deliveryOf),
+        avatarPreset = parseAvatarPreset(o),
+        avatarUrl = parseAvatarUrl(o)
     )
 
     suspend fun lookupUser(token: String, query: String): CloudUserLookup {
@@ -103,7 +290,9 @@ internal object CloudSocialApi {
         return CloudUserLookup(
             userId = data.getString("user_id"),
             publicId = data.optString("public_id"),
-            displayName = data.optString("display_name")
+            displayName = data.optString("display_name"),
+            avatarPreset = parseAvatarPreset(data),
+            avatarUrl = parseAvatarUrl(data)
         )
     }
 
@@ -112,18 +301,7 @@ internal object CloudSocialApi {
         val arr = data.optJSONArray("connections") ?: JSONArray()
         return buildList {
             for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                add(
-                    CloudConnection(
-                        id = o.optString("id").ifBlank { o.optString("connection_id") },
-                        userId = o.optString("user_id"),
-                        publicId = o.optString("public_id"),
-                        displayName = o.optString("display_name"),
-                        status = o.optString("status"),
-                        direction = o.optString("direction"),
-                        lastReminder = o.optJSONObject("last_reminder")?.let(::deliveryOf)
-                    )
-                )
+                add(parseConnectionJson(arr.getJSONObject(i)))
             }
         }
     }
@@ -147,32 +325,7 @@ internal object CloudSocialApi {
         val arr = data.optJSONArray("debts") ?: data.optJSONArray("items") ?: JSONArray()
         return buildList {
             for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                val cred = o.optString("creditor_user_id")
-                val debt = o.optString("debtor_user_id")
-                val author = o.optString("author_user_id", o.optString("created_by_user_id"))
-                add(
-                    CloudDebt(
-                        id = o.getString("id"),
-                        creditorUserId = cred,
-                        debtorUserId = debt,
-                        counterpartyName = o.optJSONObject("counterparty")?.optString("display_name").orEmpty().ifBlank { o.optString("counterparty_display_name") }
-                            .ifBlank { o.optString("counterparty_name") },
-                        amountMinor = o.optLong("amount_minor"),
-                        currencyCode = o.optString("currency_code", "INR"),
-                        note = o.optString("note"),
-                        entryDate = o.optString("entry_date"),
-                        status = o.optString("status", "pending"),
-                        createdByMe = author == myUserId || o.optBoolean("created_by_me", false),
-                        iAmCreditor = cred == myUserId,
-                        corrections = o.optJSONArray("proposals")?.let { history ->
-                            (0 until history.length()).map { n -> history.getJSONObject(n).let { p ->
-                                Correction(p.getString("id"), p.getLong("from"), p.getLong("to"), p.getString("status"), p.getString("proposer") == myUserId)
-                            } }
-                        }.orEmpty(),
-                        delivery = deliveryOf(o.optJSONObject("delivery"))
-                    )
-                )
+                add(parseDebtJson(arr.getJSONObject(i), myUserId))
             }
         }
     }
@@ -204,17 +357,10 @@ internal object CloudSocialApi {
         debtId: String,
         action: String,
         reasonCode: String = "other",
-        note: String = ""
+        note: String = "",
+        suggestedAmountMinor: Long? = null
     ) {
-        val body = JSONObject()
-        if (action == "proposal") {
-            if (reasonCode == "accept") body.put("accept_id", note)
-            else body.put("amount_minor", minorUnits(note.toDouble()))
-        }
-        if (action == "dispute") {
-            body.put("reason_code", reasonCode)
-            if (note.isNotBlank()) body.put("note", note.trim())
-        }
+        val body = buildActionBody(action, reasonCode, note, suggestedAmountMinor)
         AccountApi.request("cloud/debts/${enc(debtId)}/$action", body = body, token = token)
     }
 
@@ -223,27 +369,7 @@ internal object CloudSocialApi {
         val arr = data.optJSONArray("settlements") ?: data.optJSONArray("items") ?: JSONArray()
         return buildList {
             for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                val payer = o.optString("payer_user_id")
-                val receiver = o.optString("receiver_user_id")
-                val author = o.optString("author_user_id", o.optString("created_by_user_id"))
-                add(
-                    CloudSettlement(
-                        id = o.getString("id"),
-                        payerUserId = payer,
-                        receiverUserId = receiver,
-                        counterpartyName = o.optJSONObject("counterparty")?.optString("display_name").orEmpty().ifBlank { o.optString("counterparty_display_name") }
-                            .ifBlank { o.optString("counterparty_name") },
-                        amountMinor = o.optLong("amount_minor"),
-                        currencyCode = o.optString("currency_code", "INR"),
-                        note = o.optString("note"),
-                        paidOn = o.optString("paid_on"),
-                        status = o.optString("status", "pending"),
-                        createdByMe = author == myUserId || o.optBoolean("created_by_me", false),
-                        iAmPayer = payer == myUserId,
-                        delivery = deliveryOf(o.optJSONObject("delivery"))
-                    )
-                )
+                add(parseSettlementJson(arr.getJSONObject(i), myUserId))
             }
         }
     }
@@ -275,13 +401,10 @@ internal object CloudSocialApi {
         settlementId: String,
         action: String,
         reasonCode: String = "other",
-        note: String = ""
+        note: String = "",
+        suggestedAmountMinor: Long? = null
     ) {
-        val body = JSONObject()
-        if (action == "dispute") {
-            body.put("reason_code", reasonCode)
-            if (note.isNotBlank()) body.put("note", note.trim())
-        }
+        val body = buildActionBody(action, reasonCode, note, suggestedAmountMinor)
         AccountApi.request("cloud/settlements/${enc(settlementId)}/$action", body = body, token = token)
     }
 

@@ -166,11 +166,12 @@ class HisabRepository(
                     // A shared entry should still be visible if the recipient has not added the
                     // contact locally yet. Only an accepted connection can create this profile.
                     val name = connection.displayName.ifBlank { connection.publicId }
+                    val syncedAvatar = connection.avatarUrl.ifBlank { connection.avatarPreset }
                     PersonEntity(
                         id = newUid("p"),
                         name = name,
                         verified = true,
-                        profileAvatarKey = profilePresetForName(name),
+                        profileAvatarKey = syncedAvatar,
                         publicId = connection.publicId.uppercase()
                     ).also {
                         dao.insertPerson(it)
@@ -219,6 +220,65 @@ class HisabRepository(
         }
     }
 
+    /**
+     * Mirrors accepted cloud connections into the local People table so newly connected users
+     * immediately appear in People without needing to be added a second time.
+     * Existing rows are updated in place (preserving local IDs and debts).
+     */
+    suspend fun syncAcceptedConnections(
+        connections: List<CloudConnection>,
+        myPublicId: String = ""
+    ): Int {
+        val db = requireNotNull(database)
+        return db.withTransaction {
+            val accepted = connections.filter {
+                it.status == "accepted" &&
+                    it.publicId.isNotBlank() &&
+                    (myPublicId.isBlank() || !it.publicId.equals(myPublicId, ignoreCase = true))
+            }
+            if (accepted.isEmpty()) return@withTransaction 0
+            val people = dao.observePeople().first().toMutableList()
+            var changed = 0
+            for (conn in accepted) {
+                val cleanPublicId = conn.publicId.trim().uppercase()
+                val syncedAvatar = conn.avatarUrl.ifBlank { conn.avatarPreset }
+                val syncedName = conn.displayName.trim().ifBlank { cleanPublicId }
+                val existing = people.firstOrNull {
+                    it.publicId.isNotBlank() && it.publicId.equals(cleanPublicId, ignoreCase = true)
+                }
+                if (existing == null) {
+                    val created = PersonEntity(
+                        id = newUid("p"),
+                        name = syncedName,
+                        verified = true,
+                        avatarPreset = "",
+                        avatarPhotoPath = "",
+                        profileAvatarKey = syncedAvatar,
+                        publicId = cleanPublicId
+                    )
+                    dao.insertPerson(created)
+                    people.add(created)
+                    changed++
+                } else {
+                    val updated = existing.copy(
+                        name = if (conn.displayName.isNotBlank()) syncedName else existing.name,
+                        verified = true,
+                        avatarPreset = "",
+                        avatarPhotoPath = "",
+                        profileAvatarKey = syncedAvatar,
+                        publicId = cleanPublicId
+                    )
+                    if (updated != existing) {
+                        dao.insertPerson(updated)
+                        people[people.indexOf(existing)] = updated
+                        changed++
+                    }
+                }
+            }
+            changed
+        }
+    }
+
     // People
     suspend fun addPerson(
         name: String,
@@ -229,14 +289,32 @@ class HisabRepository(
         publicId: String = ""
     ): PersonEntity {
         val cleanName = name.trim()
+        val cleanPublicId = if (verified) publicId.trim().uppercase() else ""
+        if (cleanPublicId.isNotBlank()) {
+            val existing = dao.observePeople().first().firstOrNull {
+                it.publicId.isNotBlank() && it.publicId.equals(cleanPublicId, ignoreCase = true)
+            }
+            if (existing != null) {
+                val updated = existing.copy(
+                    name = cleanName.ifBlank { existing.name },
+                    verified = true,
+                    avatarPreset = "",
+                    avatarPhotoPath = "",
+                    profileAvatarKey = profileAvatarKey.ifBlank { existing.profileAvatarKey },
+                    publicId = cleanPublicId
+                )
+                if (updated != existing) dao.insertPerson(updated)
+                return updated
+            }
+        }
         val person = PersonEntity(
             id = newUid("p"),
             name = cleanName,
             verified = verified,
             avatarPreset = if (verified) "" else avatarPreset,
             avatarPhotoPath = if (verified) "" else avatarPhotoPath,
-            profileAvatarKey = if (verified) profileAvatarKey.ifBlank { profilePresetForName(cleanName) } else "",
-            publicId = if (verified) publicId.trim().uppercase() else ""
+            profileAvatarKey = if (verified) profileAvatarKey.trim() else "",
+            publicId = cleanPublicId
         )
         dao.insertPerson(person)
         return person
@@ -396,7 +474,7 @@ class HisabRepository(
             val userId = account.getString("user_id")
             var publicId = account.optString("public_id")
             if (publicId.isBlank()) {
-                publicId = runCatching { authApi.request("cloud/me", token = token).optString("public_id") }
+                publicId = runCatching { fetchAccountMe(token).optString("public_id") }
                     .getOrDefault("")
             }
             prefs.setSignedInSession(account.getString("email"), displayName, token, userId, publicId)
@@ -516,16 +594,104 @@ class HisabRepository(
         }
     }
 
+    internal suspend fun fetchAccountMe(token: String): JSONObject {
+        return try {
+            authApi.request("cloud/me", token = token)
+        } catch (e: AccountError) {
+            if (e.status == 404) authApi.request("auth/me", token = token) else throw e
+        }
+    }
+
     suspend fun refreshSession() {
         val token = prefs.sessionToken() ?: return
         try {
-            val me = AccountApi.request("cloud/me", token = token)
+            val me = fetchAccountMe(token)
             val publicId = me.optString("public_id")
             if (publicId.isNotBlank()) prefs.setPublicId(publicId)
+            val cloudUrl = CloudSocialApi.parseAvatarUrl(me, authApi.resolveOrigin())
+            val cloudPreset = CloudSocialApi.parseAvatarPreset(me)
+            val current = prefs.prefsFlow.first()
+            when {
+                cloudUrl.isNotBlank() -> {
+                    if (current.avatarUrl != cloudUrl) prefs.setAvatarUrl(cloudUrl)
+                }
+                current.avatarPhotoPath.isNotBlank() -> {
+                    // User already picked a photo on this device before upload was wired: sync it once now.
+                    val file = java.io.File(current.avatarPhotoPath)
+                    if (file.isFile && file.length() in 1L..2_000_000L) {
+                        uploadCloudAvatar(current.avatarPhotoPath)
+                    }
+                }
+                else -> {
+                    if (current.avatarUrl.isNotBlank()) prefs.setAvatarUrl("")
+                    if (cloudPreset.isNotBlank() && current.avatarPreset != cloudPreset) {
+                        prefs.setAvatar(cloudPreset, "")
+                    }
+                }
+            }
         } catch (e: AccountError) {
             if (e.status == 401) prefs.clearSignedInSession(token)
         } catch (_: IOException) {
             // The ledger remains available offline.
+        }
+    }
+
+    suspend fun uploadCloudAvatar(photoPath: String): Result<String> {
+        val token = prefs.sessionToken() ?: return Result.failure(IllegalStateException("Not signed in."))
+        val file = java.io.File(photoPath)
+        if (!file.isFile) return Result.failure(IOException("Profile photo file not found."))
+        return try {
+            val bytes = file.readBytes()
+            val ext = file.extension.lowercase(Locale.ROOT)
+            val contentType = when (ext) {
+                "png" -> "image/png"
+                "webp" -> "image/webp"
+                else -> "image/jpeg"
+            }
+            val data = CloudSocialApi.uploadAvatar(
+                api = authApi,
+                token = token,
+                bytes = bytes,
+                fileName = if (ext in setOf("png", "webp", "jpg", "jpeg")) "avatar.$ext" else "avatar.jpg",
+                contentType = contentType
+            )
+            val url = CloudSocialApi.parseAvatarUrl(data, authApi.resolveOrigin())
+            if (url.isNotBlank()) prefs.setAvatarUrl(url)
+            Result.success(url)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    suspend fun deleteCloudAvatar(): Result<Unit> {
+        val token = prefs.sessionToken() ?: return Result.success(Unit)
+        return try {
+            authApi.request("cloud/me/avatar", body = null, token = token, method = "DELETE")
+            prefs.setAvatarUrl("")
+            Result.success(Unit)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: AccountError) {
+            if (e.status == 404) {
+                prefs.setAvatarUrl("")
+                Result.success(Unit)
+            } else {
+                Result.failure(e)
+            }
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    suspend fun updateCloudAvatarPreset(preset: String) {
+        val token = prefs.sessionToken() ?: return
+        val normalized = normalizeAvatarPreset(preset)
+        if (normalized.isBlank()) return
+        runCatching {
+            authApi.request("cloud/me", JSONObject().put("avatar_preset", normalized), token, "PATCH")
+            prefs.setAvatarUrl("")
         }
     }
 
@@ -537,6 +703,10 @@ class HisabRepository(
     }
 
     suspend fun signOut() {
+        val token = prefs.sessionToken()
+        if (token != null) {
+            runCatching { authApi.request("auth/logout", JSONObject(), token, "POST") }
+        }
         prefs.clearSignedInSession()
     }
 

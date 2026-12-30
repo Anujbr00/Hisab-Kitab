@@ -46,15 +46,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -281,7 +281,8 @@ fun FloatingBottomNav(
                         .offset(x = animatedOffset)
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(colors.card2)
+                        .background(colors.card3)
+                        .border(1.dp, colors.borderStrong, CircleShape)
                 )
 
                 Row(
@@ -291,7 +292,7 @@ fun FloatingBottomNav(
                     Box(modifier = Modifier.width(slotW), contentAlignment = Alignment.Center) {
                         NavIconSlot(
                             selected = activeTab == MainTab.HOME,
-                            selectedIcon = Icons.Filled.Home,
+                            selectedIcon = Icons.Rounded.Home,
                             unselectedIcon = Icons.Outlined.Home,
                             contentDescription = stringResource(R.string.nav_home),
                             testTag = "nav_home",
@@ -301,8 +302,8 @@ fun FloatingBottomNav(
                     Box(modifier = Modifier.width(slotW), contentAlignment = Alignment.Center) {
                         NavIconSlot(
                             selected = activeTab == MainTab.BILLS,
-                            selectedIcon = Icons.Filled.ReceiptLong,
-                            unselectedIcon = Icons.Outlined.ReceiptLong,
+                            selectedIcon = Icons.Rounded.AccountBalanceWallet,
+                            unselectedIcon = Icons.Outlined.AccountBalanceWallet,
                             contentDescription = stringResource(R.string.nav_bills),
                             testTag = "nav_bills",
                             onClick = { onSelectTab(MainTab.BILLS) }
@@ -335,8 +336,8 @@ fun FloatingBottomNav(
                     Box(modifier = Modifier.width(slotW), contentAlignment = Alignment.Center) {
                         NavIconSlot(
                             selected = activeTab == MainTab.PEOPLE,
-                            selectedIcon = Icons.Filled.Group,
-                            unselectedIcon = Icons.Outlined.Group,
+                            selectedIcon = Icons.Rounded.Groups,
+                            unselectedIcon = Icons.Outlined.Groups,
                             contentDescription = stringResource(R.string.nav_people),
                             testTag = "nav_people",
                             onClick = { onSelectTab(MainTab.PEOPLE) }
@@ -345,8 +346,8 @@ fun FloatingBottomNav(
                     Box(modifier = Modifier.width(slotW), contentAlignment = Alignment.Center) {
                         NavIconSlot(
                             selected = activeTab == MainTab.SPENDING,
-                            selectedIcon = Icons.Filled.BarChart,
-                            unselectedIcon = Icons.Outlined.BarChart,
+                            selectedIcon = Icons.Rounded.Insights,
+                            unselectedIcon = Icons.Outlined.Insights,
                             contentDescription = stringResource(R.string.nav_spending),
                             testTag = "nav_spending",
                             onClick = { onSelectTab(MainTab.SPENDING) }
@@ -396,7 +397,7 @@ private fun NavIconSlot(
             contentDescription = contentDescription,
             tint = tint,
             modifier = Modifier
-                .size(23.dp)
+                .size(24.dp)
                 .graphicsLayer {
                     scaleX = iconScale
                     scaleY = iconScale

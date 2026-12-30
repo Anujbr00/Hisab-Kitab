@@ -72,29 +72,6 @@ jobs:
           path: build.log
           if-no-files-found: ignore
 
-      - name: Publish compiler errors to debug-latest release
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          {
-            echo "Build failed for commit $GITHUB_SHA on $GITHUB_REF_NAME"
-            echo
-            echo '```'
-            grep -E '^e: |^FAILURE:|Execution failed|What went wrong|error:|^> Task .* FAILED|^Caused by:' build.log | head -n 80 || true
-            echo '--- APK directory ---'
-            find app/build/outputs/apk/debug -maxdepth 2 2>/dev/null | head -40 || true
-            echo '--- build log tail ---'
-            tail -n 40 build.log
-            echo '```'
-          } > errors.md
-          if gh release view debug-latest >/dev/null 2>&1; then
-            gh release edit debug-latest --notes-file errors.md --prerelease
-          else
-            gh release create debug-latest --title "Debug build for testing" --notes-file errors.md --prerelease
-          fi
-
       - name: Collect universal debug APK
         run: |
           set -euo pipefail
@@ -130,3 +107,26 @@ jobs:
             debug-assets/HisabKitab-debug.apk
             debug-assets/SHA256SUMS.txt
           overwrite_files: true
+
+      - name: Publish compiler errors to debug-latest release
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          {
+            echo "Build failed for commit $GITHUB_SHA on $GITHUB_REF_NAME"
+            echo
+            echo '```'
+            grep -E '^e: |^FAILURE:|Execution failed|What went wrong|error:|^> Task .* FAILED|^Caused by:' build.log | head -n 80 || true
+            echo '--- APK directory ---'
+            find app/build/outputs/apk/debug -maxdepth 2 2>/dev/null | head -40 || true
+            echo '--- build log tail ---'
+            tail -n 40 build.log
+            echo '```'
+          } > errors.md
+          if gh release view debug-latest >/dev/null 2>&1; then
+            gh release edit debug-latest --notes-file errors.md --prerelease
+          else
+            gh release create debug-latest --title "Debug build for testing" --notes-file errors.md --prerelease
+          fi

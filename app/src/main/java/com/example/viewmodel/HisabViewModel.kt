@@ -218,6 +218,12 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         initialValue = HisabUiState()
     )
 
+    init {
+        viewModelScope.launch {
+            runCatching { repo.deduplicateVerifiedPeople() }
+        }
+    }
+
     private val _syncStatus = MutableStateFlow("Waiting to sync")
     val syncStatus = _syncStatus.asStateFlow()
     private val _syncConflict = MutableStateFlow<String?>(null)

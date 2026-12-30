@@ -221,6 +221,88 @@ class HisabRepository(
     }
 
     /**
+     * Merges duplicate verified contacts that share the same non-blank publicId (case-insensitive).
+     * Reassigns all debts and split-group contactLinks to the canonical row before deleting extras.
+     */
+    suspend fun deduplicateVerifiedPeople(): Int {
+        val db = database ?: return 0
+        return db.withTransaction { deduplicateVerifiedPeopleInTx(db) }
+    }
+
+    private suspend fun deduplicateVerifiedPeopleInTx(db: HisabDatabase): Int {
+        val people = dao.observePeople().first()
+        val duplicatesByPublicId = people
+            .filter { it.publicId.isNotBlank() }
+            .groupBy { it.publicId.trim().uppercase(Locale.ROOT) }
+            .filterValues { it.size > 1 }
+        if (duplicatesByPublicId.isEmpty()) return 0
+
+        val debts = dao.observeDebts().first()
+        val debtCountByPerson = debts.groupingBy { it.personId }.eachCount()
+        val groups = dao.observeGroups().first()
+        var mergedCount = 0
+
+        for ((cleanPublicId, dupes) in duplicatesByPublicId) {
+            val canonical = dupes.sortedWith(
+                compareByDescending<PersonEntity> { debtCountByPerson[it.id] ?: 0 }
+                    .thenByDescending { it.profileAvatarKey.isNotBlank() }
+                    .thenBy { it.createdAt }
+                    .thenBy { it.id }
+            ).first()
+            val extras = dupes.filter { it.id != canonical.id }
+            val extraIds = extras.map { it.id }.toSet()
+
+            val mergedName = canonical.name.ifBlank {
+                extras.firstNotNullOfOrNull { it.name.takeIf(String::isNotBlank) }.orEmpty()
+            }
+            val mergedAvatar = canonical.profileAvatarKey.ifBlank {
+                extras.firstNotNullOfOrNull { it.profileAvatarKey.takeIf(String::isNotBlank) }.orEmpty()
+            }
+            val updatedCanonical = canonical.copy(
+                name = mergedName,
+                verified = true,
+                avatarPreset = "",
+                avatarPhotoPath = "",
+                profileAvatarKey = mergedAvatar,
+                publicId = cleanPublicId
+            )
+            if (updatedCanonical != canonical) {
+                dao.insertPerson(updatedCanonical)
+            }
+
+            val writable = db.openHelper.writableDatabase
+            for (extra in extras) {
+                writable.execSQL(
+                    "UPDATE debts SET personId = ? WHERE personId = ?",
+                    arrayOf(canonical.id, extra.id)
+                )
+            }
+
+            for (group in groups) {
+                if (group.contactLinks.isBlank()) continue
+                val obj = runCatching { JSONObject(group.contactLinks) }.getOrNull() ?: continue
+                var changedGroup = false
+                for (key in obj.keys().asSequence().toList()) {
+                    val linkedId = obj.optString(key)
+                    if (linkedId in extraIds) {
+                        obj.put(key, canonical.id)
+                        changedGroup = true
+                    }
+                }
+                if (changedGroup) {
+                    dao.insertGroup(group.copy(contactLinks = obj.toString()))
+                }
+            }
+
+            for (extra in extras) {
+                dao.deletePerson(extra.id)
+                mergedCount++
+            }
+        }
+        return mergedCount
+    }
+
+    /**
      * Mirrors accepted cloud connections into the local People table so newly connected users
      * immediately appear in People without needing to be added a second time.
      * Existing rows are updated in place (preserving local IDs and debts).
@@ -231,14 +313,14 @@ class HisabRepository(
     ): Int {
         val db = requireNotNull(database)
         return db.withTransaction {
+            var changed = deduplicateVerifiedPeopleInTx(db)
             val accepted = connections.filter {
                 it.status == "accepted" &&
                     it.publicId.isNotBlank() &&
                     (myPublicId.isBlank() || !it.publicId.equals(myPublicId, ignoreCase = true))
             }
-            if (accepted.isEmpty()) return@withTransaction 0
+            if (accepted.isEmpty()) return@withTransaction changed
             val people = dao.observePeople().first().toMutableList()
-            var changed = 0
             for (conn in accepted) {
                 val cleanPublicId = conn.publicId.trim().uppercase()
                 val syncedAvatar = conn.avatarUrl.ifBlank { conn.avatarPreset }

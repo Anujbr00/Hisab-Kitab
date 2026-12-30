@@ -801,19 +801,19 @@ fun HomeScreen(
                                         }
                                     }
                                 }
+                            }
 
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    listOf("1", "8", "15", "22", lastDay.toString()).forEach { day ->
-                                        Text(
-                                            text = day,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                            color = colors.textMuted
-                                        )
-                                    }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                listOf("1", "8", "15", "22", lastDay.toString()).forEach { day ->
+                                    Text(
+                                        text = day,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = colors.textMuted
+                                    )
                                 }
                             }
                         }
@@ -909,6 +909,7 @@ fun HomeScreen(
                     .mapValues { (_, list) -> list.maxOfOrNull { it.createdAt } ?: 0L }
                 val recent = state.people
                     .sortedByDescending { latestActivityByPerson[it.id] ?: it.createdAt }
+                    .distinctBy { if (it.publicId.isNotBlank()) it.publicId.trim().uppercase() else it.id }
                     .take(4)
                 if (recent.isEmpty()) {
                     Text(

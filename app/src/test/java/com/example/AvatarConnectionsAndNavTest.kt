@@ -18,6 +18,8 @@ import com.example.data.AppCurrency
 import com.example.data.AppThemeMode
 import com.example.data.CloudConnection
 import com.example.data.CloudSocialApi
+import com.example.data.DebtEntity
+import com.example.data.GroupEntity
 import com.example.data.HisabDatabase
 import com.example.data.HisabRepository
 import com.example.data.MainTab
@@ -351,6 +353,102 @@ class AvatarConnectionsAndNavTest {
         } finally {
             tempFile.delete()
             prefs.clearSignedInSession()
+            db.close()
+        }
+    }
+
+    @Test
+    fun deduplicateVerifiedPeople_mergesDuplicatesAndPreservesDebtsAndGroupLinks() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, HisabDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.dao()
+            dao.insertPerson(
+                PersonEntity(
+                    id = "p_anuj_with_debt",
+                    name = "Anuj Kumar",
+                    verified = true,
+                    profileAvatarKey = "https://hisabkitab.env.pm/api/v1/cloud/avatars/anuj.jpg",
+                    publicId = "HK-2QA5CU",
+                    createdAt = 200L
+                )
+            )
+            dao.insertPerson(
+                PersonEntity(
+                    id = "p_anuj_empty",
+                    name = "Anuj Kumar",
+                    verified = true,
+                    profileAvatarKey = "https://hisabkitab.env.pm/api/v1/cloud/avatars/anuj.jpg",
+                    publicId = "hk-2qa5cu",
+                    createdAt = 100L
+                )
+            )
+            dao.insertDebt(
+                DebtEntity(
+                    id = "d_on_extra",
+                    personId = "p_anuj_empty",
+                    dir = "they_owe",
+                    amount = 20.0,
+                    date = "2026-12-30",
+                    note = "Tea",
+                    verifiedStatus = "confirmed",
+                    currencyCode = "INR"
+                )
+            )
+            dao.insertDebt(
+                DebtEntity(
+                    id = "d_on_canonical_1",
+                    personId = "p_anuj_with_debt",
+                    dir = "they_owe",
+                    amount = 10.0,
+                    date = "2026-12-29",
+                    note = "Snack",
+                    verifiedStatus = "confirmed",
+                    currencyCode = "INR"
+                )
+            )
+            dao.insertDebt(
+                DebtEntity(
+                    id = "d_on_canonical_2",
+                    personId = "p_anuj_with_debt",
+                    dir = "they_owe",
+                    amount = 15.0,
+                    date = "2026-12-29",
+                    note = "Coffee",
+                    verifiedStatus = "confirmed",
+                    currencyCode = "INR"
+                )
+            )
+            dao.insertGroup(
+                GroupEntity(
+                    id = "g_trip",
+                    name = "Trip",
+                    type = "trip",
+                    icon = "flight",
+                    membersCsv = "You||Anuj Kumar",
+                    contactLinks = JSONObject().put("Anuj Kumar", "p_anuj_empty").toString()
+                )
+            )
+
+            val repo = HisabRepository(dao, UserPreferencesRepository(context), db)
+            val removed = repo.deduplicateVerifiedPeople()
+            assertEquals(1, removed)
+
+            val people = dao.observePeople().first()
+            assertEquals(1, people.size)
+            assertEquals("p_anuj_with_debt", people.single().id)
+            assertEquals("HK-2QA5CU", people.single().publicId)
+
+            val debts = dao.observeDebts().first()
+            assertEquals(3, debts.size)
+            assertTrue(debts.all { it.personId == "p_anuj_with_debt" })
+            assertEquals(45.0, debts.sumOf { it.amount }, 0.001)
+
+            val groupLinks = JSONObject(dao.observeGroups().first().single().contactLinks)
+            assertEquals("p_anuj_with_debt", groupLinks.getString("Anuj Kumar"))
+        } finally {
             db.close()
         }
     }

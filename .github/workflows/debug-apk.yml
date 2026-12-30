@@ -61,7 +61,17 @@ jobs:
           fi
 
       - name: Compile debug APK and unit tests
-        run: gradle assembleDebug testDebugUnitTest --no-build-cache
+        run: gradle assembleDebug testDebugUnitTest --no-build-cache 2>&1 | tee build.log
+
+      - name: Report build errors in job summary
+        if: failure()
+        run: |
+          {
+            echo "### Build failure log"
+            echo '```'
+            tail -n 120 build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Collect universal debug APK
         run: |

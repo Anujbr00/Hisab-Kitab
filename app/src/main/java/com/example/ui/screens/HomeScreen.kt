@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -624,148 +625,196 @@ fun HomeScreen(
                         }
                     }
 
+                    val yLabelStyle = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontFeatureSettings = "tnum"
+                    )
+                    val displayMax = maxDailySpending.coerceAtLeast(100.0)
+                    val maxLabel = if (hide) "••" else formatCompactInr(displayMax)
+                    val midLabel = if (hide) "••" else formatCompactInr(displayMax / 2.0)
+                    val minLabel = if (hide) "••" else zeroLabel
+                    val baselineColor = colors.text.copy(alpha = 0.88f)
+
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(148.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        // 3 y-axis labels: max, mid, 0
-                            Column(
-                                modifier = Modifier
-                                    .width(42.dp)
-                                    .height(136.dp)
-                                    .padding(end = 4.dp),
-                                verticalArrangement = Arrangement.SpaceBetween,
-                                horizontalAlignment = Alignment.Start
-                            ) {
+                        // Tightly fits the longest Y-axis label, flush left with title & Confirmed text
+                        Column(
+                            modifier = Modifier
+                                .width(IntrinsicSize.Max)
+                                .height(136.dp)
+                                .testTag("home_daily_chart_yaxis"),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            horizontalAlignment = Alignment.Start
+                        ) {
                             Text(
-                                text = if (hide || maxDailySpending <= 0.0) zeroLabel.takeIf { maxDailySpending <= 0.0 && !hide } ?: "••" else formatCompactInr(maxDailySpending),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                                text = maxLabel,
+                                style = yLabelStyle,
                                 color = colors.textMuted,
-                                maxLines = 1
+                                textAlign = TextAlign.Start,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.fillMaxWidth()
                             )
                             Text(
-                                text = if (hide || maxDailySpending <= 0.0) zeroLabel.takeIf { maxDailySpending <= 0.0 && !hide } ?: "••" else formatCompactInr(maxDailySpending / 2.0),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                                text = midLabel,
+                                style = yLabelStyle,
                                 color = colors.textMuted,
-                                maxLines = 1
+                                textAlign = TextAlign.Start,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.fillMaxWidth()
                             )
                             Text(
-                                text = if (hide) "••" else zeroLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                                text = minLabel,
+                                style = yLabelStyle,
                                 color = colors.textMuted,
-                                maxLines = 1
+                                textAlign = TextAlign.Start,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(136.dp)
-                        ) {
-                            Canvas(
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        // Plot area + X-axis dates move together in remaining width
+                        Column(modifier = Modifier.weight(1f)) {
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .pointerInput(lastDay, dailyTotals) {
-                                        fun pickIndex(x: Float): Int {
-                                            if (size.width <= 0 || lastDay <= 0) return 0
-                                            val frac = (x / size.width.toFloat()).coerceIn(0f, 0.9999f)
-                                            return (frac * lastDay).toInt().coerceIn(0, lastDay - 1)
-                                        }
-                                        detectTapGestures { offset ->
-                                            val idx = pickIndex(offset.x)
-                                            selectedDayIndex = if (selectedDayIndex == idx) null else idx
-                                        }
-                                    }
-                                    .pointerInput(lastDay, dailyTotals) {
-                                        fun pickIndex(x: Float): Int {
-                                            if (size.width <= 0 || lastDay <= 0) return 0
-                                            val frac = (x / size.width.toFloat()).coerceIn(0f, 0.9999f)
-                                            return (frac * lastDay).toInt().coerceIn(0, lastDay - 1)
-                                        }
-                                        detectHorizontalDragGestures(
-                                            onDragStart = { offset -> selectedDayIndex = pickIndex(offset.x) },
-                                            onHorizontalDrag = { change, _ ->
-                                                change.consume()
-                                                selectedDayIndex = pickIndex(change.position.x)
-                                            }
-                                        )
-                                    }
+                                    .fillMaxWidth()
+                                    .height(136.dp)
                             ) {
-                                val w = size.width
-                                val h = size.height
-                                val topPad = 4f
-                                val botPad = 2f
-                                val usableH = (h - topPad - botPad).coerceAtLeast(1f)
-                                val baselineY = h - botPad
+                                if (maxDailySpending <= 0.0) {
+                                    Canvas(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .testTag("home_daily_chart_baseline")
+                                    ) {
+                                        val dotRadius = 3.dp.toPx()
+                                        val lineStart = dotRadius
+                                        val lineEnd = (size.width - dotRadius).coerceAtLeast(lineStart)
+                                        val baselineY = size.height - 5.dp.toPx()
 
-                                // Horizontal grid lines at max, mid, 0
-                                for (i in 0..2) {
-                                    val y = topPad + (usableH / 2f) * i
-                                    drawLine(
-                                        color = gridColor,
-                                        start = Offset(0f, y),
-                                        end = Offset(w, y),
-                                        strokeWidth = if (i == 2) 2f else 1.25f,
-                                        pathEffect = if (i < 2) PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) else null
-                                    )
-                                }
-
-                                val count = lastDay.coerceAtLeast(1)
-                                val slotW = w / count
-                                val barW = (slotW * 0.72f).coerceIn(3f, 22f)
-                                val radius = CornerRadius(x = (barW / 2.2f).coerceAtMost(8f), y = (barW / 2.2f).coerceAtMost(8f))
-
-                                // Guide line for selected day
-                                selectedDayIndex?.let { sel ->
-                                    val cx = sel * slotW + slotW / 2f
-                                    drawLine(
-                                        color = barGuideColor,
-                                        start = Offset(cx, topPad),
-                                        end = Offset(cx, baselineY),
-                                        strokeWidth = 2f
-                                    )
-                                }
-
-                                if (maxDailySpending > 0.0) {
-                                    for (i in 0 until count) {
-                                        val amt = dailyTotals.getOrElse(i) { 0.0 }
-                                        if (amt <= 0.0) continue
-                                        val ratio = (amt / chartMax).toFloat().coerceIn(0f, 1f)
-                                        val barH = (usableH * ratio * barProgress).coerceAtLeast(if (barProgress > 0.1f) 4f else 0f)
-                                        val left = i * slotW + (slotW - barW) / 2f
-                                        val top = baselineY - barH
-                                        val fill = when {
-                                            selectedDayIndex == i -> barSelectedColor
-                                            selectedDayIndex != null -> barDimColor
-                                            else -> barColor
+                                        drawLine(
+                                            color = baselineColor,
+                                            start = Offset(lineStart, baselineY),
+                                            end = Offset(lineEnd, baselineY),
+                                            strokeWidth = 2.dp.toPx()
+                                        )
+                                        val tickCount = 5
+                                        for (i in 0 until tickCount) {
+                                            val frac = i / (tickCount - 1).toFloat()
+                                            val cx = lineStart + (lineEnd - lineStart) * frac
+                                            drawCircle(
+                                                color = baselineColor,
+                                                radius = dotRadius,
+                                                center = Offset(cx, baselineY)
+                                            )
                                         }
-                                        drawRoundRect(
-                                            color = fill,
-                                            topLeft = Offset(left, top),
-                                            size = Size(barW, barH),
-                                            cornerRadius = radius
+                                    }
+                                } else {
+                                    Canvas(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .pointerInput(lastDay, dailyTotals) {
+                                                fun pickIndex(x: Float): Int {
+                                                    if (size.width <= 0 || lastDay <= 0) return 0
+                                                    val frac = (x / size.width.toFloat()).coerceIn(0f, 0.9999f)
+                                                    return (frac * lastDay).toInt().coerceIn(0, lastDay - 1)
+                                                }
+                                                detectTapGestures { offset ->
+                                                    val idx = pickIndex(offset.x)
+                                                    selectedDayIndex = if (selectedDayIndex == idx) null else idx
+                                                }
+                                            }
+                                            .pointerInput(lastDay, dailyTotals) {
+                                                fun pickIndex(x: Float): Int {
+                                                    if (size.width <= 0 || lastDay <= 0) return 0
+                                                    val frac = (x / size.width.toFloat()).coerceIn(0f, 0.9999f)
+                                                    return (frac * lastDay).toInt().coerceIn(0, lastDay - 1)
+                                                }
+                                                detectHorizontalDragGestures(
+                                                    onDragStart = { offset -> selectedDayIndex = pickIndex(offset.x) },
+                                                    onHorizontalDrag = { change, _ ->
+                                                        change.consume()
+                                                        selectedDayIndex = pickIndex(change.position.x)
+                                                    }
+                                                )
+                                            }
+                                    ) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val topPad = 4f
+                                        val botPad = 2f
+                                        val usableH = (h - topPad - botPad).coerceAtLeast(1f)
+                                        val baselineY = h - botPad
+
+                                        // Horizontal grid lines at max, mid, 0
+                                        for (i in 0..2) {
+                                            val y = topPad + (usableH / 2f) * i
+                                            drawLine(
+                                                color = gridColor,
+                                                start = Offset(0f, y),
+                                                end = Offset(w, y),
+                                                strokeWidth = if (i == 2) 2f else 1.25f,
+                                                pathEffect = if (i < 2) PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) else null
+                                            )
+                                        }
+
+                                        val count = lastDay.coerceAtLeast(1)
+                                        val slotW = w / count
+                                        val barW = (slotW * 0.72f).coerceIn(3f, 22f)
+                                        val radius = CornerRadius(x = (barW / 2.2f).coerceAtMost(8f), y = (barW / 2.2f).coerceAtMost(8f))
+
+                                        // Guide line for selected day
+                                        selectedDayIndex?.let { sel ->
+                                            val cx = sel * slotW + slotW / 2f
+                                            drawLine(
+                                                color = barGuideColor,
+                                                start = Offset(cx, topPad),
+                                                end = Offset(cx, baselineY),
+                                                strokeWidth = 2f
+                                            )
+                                        }
+
+                                        for (i in 0 until count) {
+                                            val amt = dailyTotals.getOrElse(i) { 0.0 }
+                                            if (amt <= 0.0) continue
+                                            val ratio = (amt / chartMax).toFloat().coerceIn(0f, 1f)
+                                            val barH = (usableH * ratio * barProgress).coerceAtLeast(if (barProgress > 0.1f) 4f else 0f)
+                                            val left = i * slotW + (slotW - barW) / 2f
+                                            val top = baselineY - barH
+                                            val fill = when {
+                                                selectedDayIndex == i -> barSelectedColor
+                                                selectedDayIndex != null -> barDimColor
+                                                else -> barColor
+                                            }
+                                            drawRoundRect(
+                                                color = fill,
+                                                topLeft = Offset(left, top),
+                                                size = Size(barW, barH),
+                                                cornerRadius = radius
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    listOf("1", "8", "15", "22", lastDay.toString()).forEach { day ->
+                                        Text(
+                                            text = day,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.textMuted
                                         )
                                     }
                                 }
                             }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 42.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        listOf("1", "8", "15", "22", lastDay.toString()).forEach { day ->
-                            Text(
-                                text = day,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = colors.textMuted
-                            )
                         }
                     }
                 }

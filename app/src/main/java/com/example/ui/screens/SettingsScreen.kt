@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,15 +45,21 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.ui.draw.rotate
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Language
@@ -70,7 +77,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.Alignment
@@ -302,7 +308,7 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = dimensionResource(R.dimen.screen_gutter), end = dimensionResource(R.dimen.screen_gutter), top = 12.dp, bottom = 36.dp + navBarBottom)
         ) {
 
-            // Profile Header (Avatar + Editable Name + Local storage note)
+            // Profile Header (Avatar + Editable Name, no email — email lives in Account)
             item {
                 StaggeredEntrance(index = 0) {
                     Row(
@@ -315,572 +321,400 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                    ProfileAvatar(
-                        name = prefs.username.ifBlank { "You" },
-                        avatarPreset = prefs.avatarPreset,
-                        avatarPhotoPath = prefs.avatarPhotoPath,
-                        size = 58.dp,
-                        showEditBadge = true,
-                        modifier = Modifier
-                            .testTag("settings_edit_avatar_btn")
-                            .pressClickable(pressedScale = 0.92f, onClick = onOpenProfile)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = prefs.username.ifBlank { "You" },
-                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
-                                color = colors.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = stringResource(R.string.cd_edit_name),
-                                tint = colors.textMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = when {
-                                isSignedIn && prefs.publicId.isNotBlank() -> "${prefs.publicId} · ${prefs.signedInEmail}"
-                                isSignedIn -> prefs.signedInEmail
-                                prefs.upiId.isNotBlank() -> prefs.upiId
-                                else -> stringResource(R.string.settings_guest_subtitle)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Account login / sign-out card right at the top under profile header
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.card,
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (!isSignedIn) {
-                                Modifier
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .testTag("settings_sign_in")
-                                    .pressClickable(pressedScale = 0.985f, onClick = onOpenAuth)
-                            } else Modifier
-                        )
-                ) {
-                    if (isSignedIn) {
-                        Row(
+                        ProfileAvatar(
+                            name = prefs.username.ifBlank { "You" },
+                            avatarPreset = prefs.avatarPreset,
+                            avatarPhotoPath = prefs.avatarPhotoPath,
+                            size = 58.dp,
+                            showEditBadge = true,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .testTag("settings_account_email_profile")
-                                    .clickable(onClick = onOpenProfile)
-                                    .padding(vertical = 4.dp)
+                                .testTag("settings_edit_avatar_btn")
+                                .pressClickable(pressedScale = 0.92f, onClick = onOpenProfile)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = stringResource(R.string.settings_section_account),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.textMuted
-                                )
-                                Text(
-                                    text = prefs.signedInEmail,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    text = prefs.username.ifBlank { "You" },
+                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
                                     color = colors.text,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(colors.red.copy(alpha = 0.14f))
-                                    .testTag("settings_sign_out")
-                                    .pressClickable(pressedScale = 0.95f, onClick = onSignOut)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                            ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Logout,
-                                    contentDescription = stringResource(R.string.auth_action_sign_out),
-                                    tint = colors.red,
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = stringResource(R.string.cd_edit_name),
+                                    tint = colors.textMuted,
                                     modifier = Modifier.size(16.dp)
                                 )
+                            }
+                            val subtitleText = when {
+                                isSignedIn && prefs.publicId.isNotBlank() -> prefs.publicId
+                                prefs.upiId.isNotBlank() -> prefs.upiId
+                                !isSignedIn -> stringResource(R.string.settings_guest_subtitle)
+                                else -> ""
+                            }
+                            if (subtitleText.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = stringResource(R.string.auth_action_sign_out),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.red
+                                    text = subtitleText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.card2),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.Login,
-                                        contentDescription = stringResource(R.string.settings_sign_in_email),
-                                        tint = colors.text,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.settings_sign_in_email),
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        color = colors.text,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.settings_guest_subtitle),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = colors.textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(24.dp))
             }
 
-            // Streamlined Quick Actions Row (only real HisabKitab actions)
-            if (isSignedIn) item {
-                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                    Text("Account ledger", style = MaterialTheme.typography.titleMedium)
-                    Text(syncStatus, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
-                    if (conflict == null) {
-                        androidx.compose.material3.TextButton(onClick = onSync) { Text("Sync now") }
-                    } else {
-                        androidx.compose.material3.TextButton(onClick = { onResolve(true) }) { Text("Keep device change") }
-                        androidx.compose.material3.TextButton(onClick = { onResolve(false) }) { Text("Use cloud change") }
-                    }
-                    androidx.compose.material3.TextButton(onClick = { confirmImport = true }) { Text("Import guest entries") }
-                }
-            }
-
+            // 1. Account
             item {
                 StaggeredEntrance(index = 1) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        QuickActionTile(
-                            icon = Icons.Outlined.Repeat,
-                            label = "Recurring",
-                            testTag = "settings_quick_recurring",
-                            onClick = onOpenRecurring,
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickActionTile(
-                            icon = Icons.Outlined.GridView,
-                            label = "Categories",
-                            testTag = "settings_quick_categories",
-                            onClick = onOpenCategories,
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickActionTile(
-                            icon = Icons.Outlined.IosShare,
-                            label = "Export CSV",
-                            testTag = "settings_quick_export",
-                            onClick = onExportCsv,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(28.dp))
-            }
-
-            // Section: Preferences
-            item {
-                StaggeredEntrance(index = 2) {
-                    Column {
-                SectionHeader(stringResource(R.string.settings_section_preferences))
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingsRow(
-                    icon = Icons.Outlined.CalendarMonth,
-                    title = "Month starts on",
-                    trailingValue = ordinalDay(prefs.monthStartDay),
-                    testTag = "settings_month_start",
-                    onClick = onSelectMonthStart
-                )
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-
-                // Language Segmented Control (English / हिंदी)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Translate,
-                            contentDescription = stringResource(R.string.settings_language),
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_language),
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = colors.text
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    SegmentedControl(
-                        options = AppLanguage.entries.map { it.nativeLabel },
-                        selectedIndex = prefs.appLanguage.ordinal,
-                        onSelect = { onSelectLanguage(AppLanguage.entries[it]) },
-                        optionTestTags = AppLanguage.entries.map { "lang_${it.code}" },
-                        trackColor = colors.card,
-                        trackBorder = BorderStroke(1.dp, colors.border),
-                        indicatorColor = colors.card3,
-                        horizontalTextPadding = 6.dp,
-                        modifier = Modifier.widthIn(max = 180.dp)
-                    )
-                }
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-
-                SettingsRow(
-                    icon = Icons.Outlined.QrCode2,
-                    title = "UPI ID",
-                    trailingValue = if (prefs.upiId.isBlank()) "Add" else prefs.upiId,
-                    testTag = "settings_upi_id",
-                    onClick = onOpenUpiId
-                )
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-
-                SettingsRow(
-                    icon = Icons.Outlined.Language,
-                    title = stringResource(R.string.settings_currency),
-                    trailingValue = prefs.currency.label,
-                    showChevron = true,
-                    testTag = "settings_currency",
-                    onClick = { showCurrencyDialog = true }
-                )
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Animation,
-                            contentDescription = stringResource(R.string.settings_reduced_motion),
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.settings_reduced_motion),
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                color = colors.text
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_reduced_motion_desc),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textMuted
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    SettingSwitch(
-                        checked = prefs.reducedMotion,
-                        onCheckedChange = onToggleReducedMotion,
-                        testTag = "switch_reduced_motion"
-                    )
-                }
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Repeat,
-                            contentDescription = stringResource(R.string.settings_auto_bill_reminders),
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.settings_auto_bill_reminders),
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                color = colors.text
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_auto_bill_reminders_desc),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textMuted
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    SettingSwitch(
-                        checked = prefs.autoBillReminders,
-                        onCheckedChange = onToggleAutoBillReminders,
-                        testTag = "switch_auto_bill_reminders"
-                    )
-                }
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-            }
-
-            // Section: Privacy
-            item {
-                StaggeredEntrance(index = 3) {
-                    Column {
-                SectionHeader(stringResource(R.string.settings_section_privacy))
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.VisibilityOff,
-                            contentDescription = stringResource(R.string.settings_hide_balance),
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.settings_hide_balance),
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                color = colors.text
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_hide_balance_desc),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textMuted
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    SettingSwitch(
-                        checked = prefs.hideAmounts,
-                        onCheckedChange = onToggleHideAmounts,
-                        testTag = "switch_hide_balance"
-                    )
-                }
-
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Lock,
-                            contentDescription = stringResource(R.string.settings_app_lock),
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.settings_app_lock),
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                color = colors.text
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_app_lock_desc),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textMuted
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    SettingSwitch(
-                        checked = prefs.appLockEnabled,
-                        onCheckedChange = onToggleAppLock,
-                        testTag = "switch_app_lock"
-                    )
-                }
-
-                if (prefs.appLockEnabled) {
-                    if (biometricAvailable) {
-                        HorizontalDivider(color = colors.border, thickness = 1.dp)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Fingerprint,
-                                    contentDescription = stringResource(R.string.settings_biometric_unlock),
-                                    tint = colors.text,
-                                    modifier = Modifier.size(22.dp)
+                    SettingsSection(title = stringResource(R.string.settings_section_account)) {
+                        if (isSignedIn) {
+                            row {
+                                SettingsRow(
+                                    icon = Icons.Outlined.Email,
+                                    title = prefs.signedInEmail,
+                                    subtitle = prefs.publicId.takeIf { it.isNotBlank() },
+                                    trailingValue = "",
+                                    testTag = "settings_account_email_profile",
+                                    onClick = onOpenProfile
                                 )
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.settings_biometric_unlock),
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                        color = colors.text
+                            }
+                            row {
+                                SettingsRow(
+                                    icon = Icons.Outlined.CloudDone,
+                                    title = stringResource(R.string.settings_ledger_sync),
+                                    subtitle = syncStatus,
+                                    trailingValue = "",
+                                    showChevron = false,
+                                    testTag = "settings_sync_status",
+                                    onClick = null
+                                )
+                            }
+                            if (conflict == null) {
+                                row {
+                                    SettingsRow(
+                                        icon = Icons.Outlined.Sync,
+                                        title = stringResource(R.string.settings_sync_now),
+                                        trailingValue = "",
+                                        testTag = "settings_sync_now",
+                                        onClick = onSync
                                     )
-                                    Text(
-                                        text = stringResource(R.string.settings_biometric_desc),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.textMuted
+                                }
+                            } else {
+                                row {
+                                    SettingsRow(
+                                        icon = Icons.Outlined.Smartphone,
+                                        title = stringResource(R.string.settings_keep_device_change),
+                                        trailingValue = "",
+                                        testTag = "settings_resolve_keep_device",
+                                        onClick = { onResolve(true) }
+                                    )
+                                }
+                                row {
+                                    SettingsRow(
+                                        icon = Icons.Outlined.CloudDownload,
+                                        title = stringResource(R.string.settings_use_cloud_change),
+                                        trailingValue = "",
+                                        testTag = "settings_resolve_use_cloud",
+                                        onClick = { onResolve(false) }
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            SettingSwitch(
-                                checked = prefs.appLockBiometric,
-                                onCheckedChange = onToggleBiometric,
-                                testTag = "switch_biometric_lock"
-                            )
+                            row {
+                                SettingsRow(
+                                    icon = Icons.AutoMirrored.Outlined.Logout,
+                                    title = stringResource(R.string.auth_action_sign_out),
+                                    trailingValue = "",
+                                    showChevron = false,
+                                    titleColor = colors.red,
+                                    iconTint = colors.red,
+                                    testTag = "settings_sign_out",
+                                    onClick = onSignOut
+                                )
+                            }
+                        } else {
+                            row {
+                                SettingsRow(
+                                    icon = Icons.AutoMirrored.Outlined.Login,
+                                    title = stringResource(R.string.settings_sign_in_email),
+                                    subtitle = stringResource(R.string.settings_guest_subtitle),
+                                    trailingValue = "",
+                                    testTag = "settings_sign_in",
+                                    onClick = onOpenAuth
+                                )
+                            }
                         }
                     }
-                    HorizontalDivider(color = colors.border, thickness = 1.dp)
-                    SettingsRow(
-                        icon = Icons.Outlined.Password,
-                        title = stringResource(R.string.settings_change_pin),
-                        trailingValue = "",
-                        testTag = "settings_change_pin",
-                        onClick = onChangePin
-                    )
                 }
-                    }
-                }
-
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
-            // Section: Your data
+            // 2. Preferences
+            item {
+                StaggeredEntrance(index = 2) {
+                    SettingsSection(title = stringResource(R.string.settings_section_preferences)) {
+                        row {
+                            SettingsRow(
+                                icon = Icons.Outlined.CalendarMonth,
+                                title = stringResource(R.string.settings_month_starts_on),
+                                trailingValue = ordinalDay(prefs.monthStartDay),
+                                testTag = "settings_month_start",
+                                onClick = onSelectMonthStart
+                            )
+                        }
+                        row {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 60.dp)
+                                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Translate,
+                                        contentDescription = stringResource(R.string.settings_language),
+                                        tint = colors.text.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_language),
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = colors.text
+                                    )
+                                }
+                                Spacer(modifier = Modifier.weight(1f))
+                                SegmentedControl(
+                                    options = AppLanguage.entries.map { it.nativeLabel },
+                                    selectedIndex = prefs.appLanguage.ordinal,
+                                    onSelect = { onSelectLanguage(AppLanguage.entries[it]) },
+                                    optionTestTags = AppLanguage.entries.map { "lang_${it.code}" },
+                                    trackColor = colors.card2,
+                                    trackBorder = BorderStroke(1.dp, colors.border),
+                                    indicatorColor = colors.card3,
+                                    horizontalTextPadding = 6.dp,
+                                    modifier = Modifier.widthIn(max = 180.dp)
+                                )
+                            }
+                        }
+                        row {
+                            SettingsRow(
+                                icon = Icons.Outlined.Language,
+                                title = stringResource(R.string.settings_currency),
+                                trailingValue = prefs.currency.label,
+                                showChevron = true,
+                                testTag = "settings_currency",
+                                onClick = { showCurrencyDialog = true }
+                            )
+                        }
+                        row {
+                            SettingsRow(
+                                icon = Icons.Outlined.QrCode2,
+                                title = stringResource(R.string.settings_upi_id),
+                                trailingValue = if (prefs.upiId.isBlank()) "Add" else prefs.upiId,
+                                testTag = "settings_upi_id",
+                                onClick = onOpenUpiId
+                            )
+                        }
+                        row {
+                            SettingsSwitchRow(
+                                icon = Icons.Outlined.Animation,
+                                title = stringResource(R.string.settings_reduced_motion),
+                                subtitle = stringResource(R.string.settings_reduced_motion_desc),
+                                checked = prefs.reducedMotion,
+                                onCheckedChange = onToggleReducedMotion,
+                                testTag = "switch_reduced_motion"
+                            )
+                        }
+                        row {
+                            SettingsSwitchRow(
+                                icon = Icons.Outlined.Repeat,
+                                title = stringResource(R.string.settings_auto_bill_reminders),
+                                subtitle = stringResource(R.string.settings_auto_bill_reminders_desc),
+                                checked = prefs.autoBillReminders,
+                                onCheckedChange = onToggleAutoBillReminders,
+                                testTag = "switch_auto_bill_reminders"
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+
+            // 3. Privacy & security
+            item {
+                StaggeredEntrance(index = 3) {
+                    SettingsSection(title = stringResource(R.string.settings_section_privacy)) {
+                        row {
+                            SettingsSwitchRow(
+                                icon = Icons.Outlined.VisibilityOff,
+                                title = stringResource(R.string.settings_hide_balance),
+                                subtitle = stringResource(R.string.settings_hide_balance_desc),
+                                checked = prefs.hideAmounts,
+                                onCheckedChange = onToggleHideAmounts,
+                                testTag = "switch_hide_balance"
+                            )
+                        }
+                        row {
+                            SettingsSwitchRow(
+                                icon = Icons.Outlined.Lock,
+                                title = stringResource(R.string.settings_app_lock),
+                                subtitle = stringResource(R.string.settings_app_lock_desc),
+                                checked = prefs.appLockEnabled,
+                                onCheckedChange = onToggleAppLock,
+                                testTag = "switch_app_lock"
+                            )
+                        }
+                        if (prefs.appLockEnabled) {
+                            if (biometricAvailable) {
+                                row {
+                                    SettingsSwitchRow(
+                                        icon = Icons.Outlined.Fingerprint,
+                                        title = stringResource(R.string.settings_biometric_unlock),
+                                        subtitle = stringResource(R.string.settings_biometric_desc),
+                                        checked = prefs.appLockBiometric,
+                                        onCheckedChange = onToggleBiometric,
+                                        testTag = "switch_biometric_lock"
+                                    )
+                                }
+                            }
+                            row {
+                                SettingsRow(
+                                    icon = Icons.Outlined.Password,
+                                    title = stringResource(R.string.settings_change_pin),
+                                    trailingValue = "",
+                                    testTag = "settings_change_pin",
+                                    onClick = onChangePin
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+
+            // 4. Manage
             item {
                 StaggeredEntrance(index = 4) {
-                    Column {
-                SectionHeader("Your data")
-                androidx.compose.material3.TextButton(onClick = onCheckUpdates) { Text("Check for updates") }
-                if (unresolvedCount > 0) androidx.compose.material3.TextButton(onClick = onReviewCurrency) { Text("Review currency for $unresolvedCount entries") }
-                Spacer(modifier = Modifier.height(8.dp))
+                    SettingsSection(title = stringResource(R.string.settings_section_manage)) {
+                        row {
+                            SettingsRow(
+                                icon = Icons.Outlined.Repeat,
+                                title = stringResource(R.string.settings_recurring),
+                                trailingValue = "",
+                                testTag = "settings_manage_recurring",
+                                onClick = onOpenRecurring
+                            )
+                        }
+                        row {
+                            SettingsRow(
+                                icon = Icons.Outlined.GridView,
+                                title = stringResource(R.string.settings_categories),
+                                trailingValue = "",
+                                testTag = "settings_manage_categories",
+                                onClick = onOpenCategories
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
 
-                SettingsRow(
-                    icon = Icons.Outlined.Save,
-                    title = stringResource(R.string.settings_export_backup),
-                    trailingValue = stringResource(R.string.settings_backup_json_label),
-                    testTag = "settings_export_backup",
-                    onClick = onExportBackup
-                )
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
+            // 5. Your data
+            item {
+                StaggeredEntrance(index = 5) {
+                    SettingsSection(title = stringResource(R.string.settings_section_data)) {
+                        row {
+                            SettingsRow(
+                                icon = Icons.Outlined.IosShare,
+                                title = stringResource(R.string.settings_export_csv),
+                                trailingValue = "",
+                                testTag = "settings_export_csv",
+                                onClick = onExportCsv
+                            )
+                        }
+                        row {
+                            SettingsRow(
+                                icon = Icons.Outlined.Save,
+                                title = stringResource(R.string.settings_export_backup),
+                                trailingValue = stringResource(R.string.settings_backup_json_label),
+                                testTag = "settings_export_backup",
+                                onClick = onExportBackup
+                            )
+                        }
+                        row {
+                            SettingsRow(
+                                icon = Icons.Outlined.FolderOpen,
+                                title = stringResource(R.string.settings_import_backup),
+                                trailingValue = stringResource(R.string.settings_backup_restore_label),
+                                testTag = "settings_import_backup",
+                                onClick = onImportBackup
+                            )
+                        }
+                        row {
+                            SettingsRow(
+                                icon = Icons.Outlined.MenuBook,
+                                title = stringResource(R.string.settings_import_khatabook),
+                                trailingValue = stringResource(R.string.settings_khatabook_label),
+                                testTag = "settings_import_khatabook",
+                                onClick = onImportKhatabook
+                            )
+                        }
+                        if (isSignedIn) {
+                            row {
+                                SettingsRow(
+                                    icon = Icons.Outlined.MoveToInbox,
+                                    title = stringResource(R.string.settings_import_guest),
+                                    trailingValue = "",
+                                    testTag = "settings_import_guest",
+                                    onClick = { confirmImport = true }
+                                )
+                            }
+                        }
+                        if (unresolvedCount > 0) {
+                            row {
+                                SettingsRow(
+                                    icon = Icons.Outlined.Language,
+                                    title = "Review currency for $unresolvedCount entries",
+                                    trailingValue = "",
+                                    testTag = "settings_review_currency",
+                                    onClick = onReviewCurrency
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
 
-                SettingsRow(
-                    icon = Icons.Outlined.FolderOpen,
-                    title = stringResource(R.string.settings_import_backup),
-                    trailingValue = stringResource(R.string.settings_backup_restore_label),
-                    testTag = "settings_import_backup",
-                    onClick = onImportBackup
-                )
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-
-                SettingsRow(
-                    icon = Icons.Outlined.Description,
-                    title = stringResource(R.string.settings_share_csv),
-                    trailingValue = "Export CSV",
-                    testTag = "settings_export_csv",
-                    onClick = onExportCsv
-                )
-                HorizontalDivider(color = colors.border, thickness = 1.dp)
-
-                SettingsRow(
-                    icon = Icons.Outlined.FolderOpen,
-                    title = stringResource(R.string.settings_import_khatabook),
-                    trailingValue = stringResource(R.string.settings_khatabook_label),
-                    testTag = "settings_import_khatabook",
-                    onClick = onImportKhatabook
-                )
+            // 6. About
+            item {
+                StaggeredEntrance(index = 6) {
+                    SettingsSection(title = stringResource(R.string.settings_section_about)) {
+                        row {
+                            SettingsRow(
+                                icon = Icons.Outlined.SystemUpdate,
+                                title = stringResource(R.string.settings_check_updates),
+                                trailingValue = "",
+                                testTag = "settings_check_updates",
+                                onClick = onCheckUpdates
+                            )
+                        }
                     }
                 }
             }
@@ -888,57 +722,59 @@ fun SettingsScreen(
     }
 }
 
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleLarge.copy(
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold
-        ),
-        color = HisabTheme.colors.text
-    )
+private class SettingsSectionScope {
+    val rows = mutableListOf<@Composable () -> Unit>()
+
+    fun row(content: @Composable () -> Unit) {
+        rows.add(content)
+    }
 }
 
 @Composable
-private fun QuickActionTile(
-    icon: ImageVector,
-    label: String,
-    testTag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun SettingsSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: SettingsSectionScope.() -> Unit
 ) {
     val colors = HisabTheme.colors
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .testTag(testTag)
-            .pressClickable(pressedScale = 0.93f, onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    val scope = SettingsSectionScope().apply(content)
+    if (scope.rows.isEmpty()) return
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.9.sp
+            ),
+            color = colors.textMuted,
+            modifier = Modifier.padding(start = 6.dp)
+        )
+        Spacer(modifier = Modifier.height(10.dp))
         Surface(
-            modifier = Modifier.size(56.dp),
-            shape = CircleShape,
+            shape = RoundedCornerShape(22.dp),
             color = colors.card,
-            border = BorderStroke(1.dp, colors.border)
+            border = BorderStroke(1.dp, colors.borderStrong),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = colors.text,
-                    modifier = Modifier.size(22.dp)
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+            ) {
+                scope.rows.forEachIndexed { idx, rowContent ->
+                    rowContent()
+                    if (idx < scope.rows.lastIndex) {
+                        HorizontalDivider(
+                            color = colors.border,
+                            thickness = 1.dp,
+                            modifier = Modifier.padding(horizontal = 18.dp)
+                        )
+                    }
+                }
             }
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-            color = colors.textMuted,
-            maxLines = 1
-        )
     }
 }
 
@@ -949,20 +785,22 @@ private fun SettingsRow(
     trailingValue: String,
     testTag: String,
     onClick: (() -> Unit)?,
+    subtitle: String? = null,
     showChevron: Boolean = true,
     titleColor: Color = HisabTheme.colors.text,
-    iconTint: Color = HisabTheme.colors.text
+    iconTint: Color = HisabTheme.colors.text.copy(alpha = 0.85f)
 ) {
     val colors = HisabTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 60.dp)
             .then(
-                if (onClick != null) Modifier.clip(RoundedCornerShape(10.dp)).pressClickable(pressedScale = 0.98f, onClick = onClick)
+                if (onClick != null) Modifier.pressClickable(pressedScale = 0.99f, onClick = onClick)
                 else Modifier
             )
             .testTag(testTag)
-            .padding(vertical = 15.dp, horizontal = 2.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -977,35 +815,110 @@ private fun SettingsRow(
                 tint = iconTint,
                 modifier = Modifier.size(22.dp)
             )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        color = colors.textMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
-        Spacer(modifier = Modifier.width(8.dp))
+        if (trailingValue.isNotBlank() || showChevron) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (trailingValue.isNotBlank()) {
+                    Text(
+                        text = trailingValue,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (showChevron) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    val colors = HisabTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = trailingValue,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = colors.text.copy(alpha = 0.85f),
+                modifier = Modifier.size(22.dp)
             )
-            if (showChevron) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.textMuted,
-                    modifier = Modifier.size(18.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = colors.text
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    color = colors.textMuted
                 )
             }
         }
+        Spacer(modifier = Modifier.width(12.dp))
+        SettingSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            testTag = testTag
+        )
     }
 }
 

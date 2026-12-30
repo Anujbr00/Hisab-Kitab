@@ -53,6 +53,7 @@ object UpiSmsParser {
 
         val hasDebit = debitWords.any { lower.contains(it) }
         val hasCredit = creditWords.any { lower.contains(it) }
+        if (!hasDebit && !hasCredit) return null
         val isCredit = hasCredit && !hasDebit
         val direction = if (isCredit) "credit" else "debit"
         val reference = referenceRegex.find(clean)?.groupValues?.get(1).orEmpty()

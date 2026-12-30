@@ -62,7 +62,9 @@ jobs:
           fi
 
       - name: Compile debug APK and unit tests
-        run: gradle assembleDebug testDebugUnitTest --no-build-cache 2>&1 | tee build.log
+        run: |
+          set -o pipefail
+          gradle assembleDebug testDebugUnitTest --no-build-cache 2>&1 | tee build.log
 
       - name: Upload build log
         if: always()

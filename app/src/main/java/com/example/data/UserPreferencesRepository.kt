@@ -40,7 +40,6 @@ class UserPreferencesRepository(private val context: Context) {
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val AUTO_BILL_REMINDERS = booleanPreferencesKey("auto_bill_reminders")
         val APP_CURRENCY = stringPreferencesKey("app_currency")
-        val UPI_SMS_IMPORT_ENABLED = booleanPreferencesKey("upi_sms_import_enabled")
         val NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notification_permission_asked")
     }
 
@@ -90,7 +89,6 @@ class UserPreferencesRepository(private val context: Context) {
                 appLanguage = appLanguage,
                 autoBillReminders = prefs[Keys.AUTO_BILL_REMINDERS] ?: false,
                 currency = appCurrency,
-                upiSmsImportEnabled = prefs[Keys.UPI_SMS_IMPORT_ENABLED] ?: false,
                 notificationPermissionAsked = prefs[Keys.NOTIFICATION_PERMISSION_ASKED] ?: false
             )
         }
@@ -183,10 +181,6 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setUpiSmsImportEnabled(enabled: Boolean) {
-        context.hisabDataStore.edit { it[Keys.UPI_SMS_IMPORT_ENABLED] = enabled }
-    }
-
     suspend fun markNotificationPermissionAsked() {
         context.hisabDataStore.edit { it[Keys.NOTIFICATION_PERMISSION_ASKED] = true }
     }
@@ -258,7 +252,6 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.MONTH_START_DAY] = 1
             it[Keys.THEME_MODE] = AppThemeMode.AUTO.name
             it[Keys.SIMPLIFY_DEBTS] = true
-            it[Keys.UPI_SMS_IMPORT_ENABLED] = false
             it[Keys.NOTIFICATION_PERMISSION_ASKED] = false
         }
     }

@@ -259,7 +259,6 @@ data class UserPrefs(
     val appLanguage: AppLanguage = AppLanguage.ENGLISH,
     val autoBillReminders: Boolean = false,
     val currency: AppCurrency = AppCurrency.INR,
-    val upiSmsImportEnabled: Boolean = false,
     val notificationPermissionAsked: Boolean = false
 )
 

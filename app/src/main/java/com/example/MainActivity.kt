@@ -102,7 +102,6 @@ import com.example.ui.sheets.NotificationsSheet
 import com.example.ui.sheets.PersonAvatarPickerSheet
 import com.example.ui.sheets.PersonDetailSheet
 import com.example.ui.sheets.QrScannerSheet
-import com.example.ui.sheets.SmsImportSheet
 import com.example.ui.sheets.KhatabookImportSheet
 import com.example.ui.sheets.RecordReturnSheet
 import com.example.ui.sheets.UpiIdSheet
@@ -221,54 +220,6 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     var pendingEnableBillReminders by remember { mutableStateOf(false) }
     var showAddEntry by remember { mutableStateOf(false) }
     var addEntryMode by remember { mutableStateOf(AddMode.EXPENSE) }
-    var showSmsImport by remember { mutableStateOf(false) }
-    var smsCandidates by remember { mutableStateOf<List<com.example.data.UpiSmsCandidate>>(emptyList()) }
-    var showSmsRestrictedGuide by remember { mutableStateOf(false) }
-    var smsEnableRequested by remember { mutableStateOf(false) }
-    fun isSmsGranted(): Boolean = androidx.core.content.ContextCompat.checkSelfPermission(
-        context, Manifest.permission.READ_SMS
-    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    var smsGranted by remember { mutableStateOf(isSmsGranted()) }
-
-    val runSmsScan: () -> Unit = {
-        vm.scanUpiSms(context) { found ->
-            smsCandidates = found
-            if (found.isNotEmpty()) {
-                showSmsImport = true
-            } else {
-                vm.showToast(context.getString(R.string.sms_import_empty))
-            }
-        }
-    }
-    val smsPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        smsGranted = isSmsGranted()
-        if (granted) {
-            smsEnableRequested = false
-            showSmsRestrictedGuide = false
-            vm.setUpiSmsImportEnabled(true)
-            vm.showToast(context.getString(R.string.settings_upi_sms_enabled))
-            runSmsScan()
-        } else {
-            // On Android 15+ sideloaded APKs, READ_SMS is a restricted permission:
-            // the system may deny without a dialog and ignore later requests until
-            // "Allow restricted settings" is enabled in App info.
-            showSmsRestrictedGuide = true
-        }
-    }
-    val openAppInfoSettings: () -> Unit = {
-        showSmsRestrictedGuide = false
-        runCatching {
-            context.startActivity(
-                android.content.Intent(
-                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.parse("package:${context.packageName}")
-                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-    }
-
     LaunchedEffect(Unit) {
         val host = context.findActivity()
         if (host?.intent?.getStringExtra(MainActivity.EXTRA_QUICK_ADD) == MainActivity.QUICK_ADD_EXPENSE) {
@@ -370,25 +321,6 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                     }
                 }
                 else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // Re-check READ_SMS when returning from Android settings after enabling restricted settings.
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val nowGranted = isSmsGranted()
-                smsGranted = nowGranted
-                if (nowGranted && smsEnableRequested) {
-                    smsEnableRequested = false
-                    showSmsRestrictedGuide = false
-                    vm.setUpiSmsImportEnabled(true)
-                    vm.showToast(context.getString(R.string.settings_upi_sms_enabled))
-                    runSmsScan()
-                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -703,28 +635,6 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                 onOpenProfile = {
                     showProfile = true
                 },
-                onToggleUpiSmsImport = { enable ->
-                    if (enable) {
-                        smsEnableRequested = true
-                        if (smsGranted) {
-                            vm.setUpiSmsImportEnabled(true)
-                        } else {
-                            smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
-                        }
-                    } else {
-                        smsEnableRequested = false
-                        showSmsRestrictedGuide = false
-                        vm.setUpiSmsImportEnabled(false)
-                    }
-                },
-                onScanUpiSms = {
-                    if (smsGranted) {
-                        runSmsScan()
-                    } else {
-                        smsEnableRequested = true
-                        smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
-                    }
-                },
                 onToggleAutoBillReminders = { enable ->
                     if (enable && !PaymentReminderHelper.hasNotificationPermission(context) &&
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -985,30 +895,6 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                     }
                 )
             }
-        }
-
-        if (showSmsRestrictedGuide) {
-            com.example.ui.components.AppConfirmDialog(
-                title = stringResource(R.string.settings_upi_sms_restricted_title),
-                message = stringResource(R.string.settings_upi_sms_restricted_body),
-                confirmText = stringResource(R.string.settings_upi_sms_open_app_info),
-                dismissText = stringResource(R.string.action_cancel),
-                onConfirm = openAppInfoSettings,
-                onDismiss = { showSmsRestrictedGuide = false },
-                confirmTestTag = "sms_open_app_info"
-            )
-        }
-
-        // Opt-in UPI SMS review — nothing is saved until the user taps Import
-        if (showSmsImport) {
-            SmsImportSheet(
-                candidates = smsCandidates,
-                onClose = { showSmsImport = false },
-                onImport = { chosen, kinds ->
-                    vm.importUpiSms(chosen, kinds)
-                    showSmsImport = false
-                }
-            )
         }
 
         // Full-screen Group Add Expense / Loan

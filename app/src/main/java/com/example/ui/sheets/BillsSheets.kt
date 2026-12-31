@@ -218,20 +218,55 @@ fun NewSubscriptionSheet(
 @Composable
 fun NewEmiLoanSheet(
     onDismiss: () -> Unit,
-    onSave: (name: String, principal: Double, rate: Double, tenure: Int, firstDate: String) -> Unit
+    onSave: (name: String, principal: Double, rate: Double, tenure: Int, firstDate: String, paidCount: Int) -> Unit,
+    asOfDateIso: String = todayIso()
 ) {
     val colors = HisabTheme.colors
+    val currencySymbol = com.example.ui.theme.LocalAppCurrency.current.symbol
     var name by remember { mutableStateOf("") }
     var principal by remember { mutableStateOf("80000") }
-    var rate by remember { mutableStateOf("10.5") }
+    var monthlyEmi by remember { mutableStateOf("7052") }
     var tenure by remember { mutableStateOf("12") }
     var firstDate by remember { mutableStateOf(todayIso(7)) }
 
     val pVal = principal.toDoubleOrNull() ?: 0.0
-    val rVal = rate.toDoubleOrNull() ?: 0.0
-    val tVal = (tenure.toIntOrNull() ?: 12).coerceIn(1, 360)
-    val preview = computeEmiSchedule(pVal, rVal, tVal, firstDate)
-    val totalInterest = preview.rows.sumOf { it.interest }
+    val emiVal = monthlyEmi.toDoubleOrNull() ?: 0.0
+    val tVal = (tenure.toIntOrNull() ?: 0).coerceIn(0, 360)
+    val safeTenure = tVal.coerceAtLeast(1)
+    val minEmi = if (pVal > 0.0 && tVal >= 1) kotlin.math.ceil(pVal / safeTenure) else 0.0
+    val totalPayable = emiVal * safeTenure
+    val emiTooLow = pVal > 0.0 && tVal >= 1 && emiVal > 0.0 && totalPayable < pVal - 0.01
+    val impliedRate = remember(pVal, emiVal, safeTenure, emiTooLow) {
+        if (pVal > 0.0 && emiVal > 0.0 && !emiTooLow) {
+            com.example.data.solveAnnualRateFromEmi(pVal, emiVal, safeTenure)
+        } else {
+            0.0
+        }
+    }
+    val totalInterest = if (pVal > 0.0 && emiVal > 0.0 && !emiTooLow) {
+        (totalPayable - pVal).coerceAtLeast(0.0)
+    } else {
+        0.0
+    }
+    val preview = remember(pVal, impliedRate, safeTenure, firstDate) {
+        computeEmiSchedule(pVal, impliedRate, safeTenure, firstDate)
+    }
+    val autoPaidCount = remember(firstDate, safeTenure, asOfDateIso) {
+        com.example.data.countPaidEmisThroughDate(firstDate, safeTenure, asOfDateIso)
+    }
+    val upcomingRows = remember(preview, autoPaidCount) {
+        val remaining = preview.rows.drop(autoPaidCount)
+        if (remaining.isNotEmpty()) remaining.take(3) else preview.rows.takeLast(3)
+    }
+    val rateLabel = remember(impliedRate) {
+        val rounded = if (impliedRate % 1.0 == 0.0) {
+            impliedRate.toInt().toString()
+        } else {
+            "%.2f".format(java.util.Locale.US, impliedRate).trimEnd('0').trimEnd('.')
+        }
+        "$rounded% p.a."
+    }
+    val canSave = name.isNotBlank() && pVal > 0.0 && emiVal > 0.0 && tVal >= 1 && !emiTooLow
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -256,20 +291,29 @@ fun NewEmiLoanSheet(
             Spacer(modifier = Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HisabLabeledField(
-                    label = "Principal (${com.example.ui.theme.LocalAppCurrency.current.symbol})",
+                    label = "Principal ($currencySymbol)",
                     value = principal,
                     onValueChange = { principal = it },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     inputTestTag = "emi_principal_input",
                     modifier = Modifier.weight(1f)
                 )
                 HisabLabeledField(
-                    label = "Rate (% p.a.)",
-                    value = rate,
-                    onValueChange = { rate = it },
+                    label = "Monthly EMI ($currencySymbol)",
+                    value = monthlyEmi,
+                    onValueChange = { monthlyEmi = it },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    inputTestTag = "emi_rate_input",
+                    inputTestTag = "emi_amount_input",
                     modifier = Modifier.weight(1f)
+                )
+            }
+            if (emiTooLow) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "EMI must be at least ${formatInr(minEmi)} for $safeTenure months",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.red,
+                    modifier = Modifier.testTag("emi_error_text")
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -294,31 +338,63 @@ fun NewEmiLoanSheet(
             HisabCard(padding = 14.dp, cornerRadius = 18.dp) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
-                        Text("Monthly EMI", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                        Text(formatInr(preview.monthlyEmi), style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = colors.text)
+                        Text("Interest rate", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                        Text(
+                            text = if (pVal > 0.0 && emiVal > 0.0 && !emiTooLow) rateLabel else "—",
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            color = colors.text,
+                            modifier = Modifier.testTag("emi_calculated_rate")
+                        )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("Total interest", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                        Text(formatInr(totalInterest), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = colors.amber)
+                        Text(
+                            text = if (pVal > 0.0 && emiVal > 0.0 && !emiTooLow) formatInr(totalInterest) else "—",
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.amber,
+                            modifier = Modifier.testTag("emi_total_interest")
+                        )
                     }
+                }
+                if (autoPaidCount > 0 && tVal >= 1) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = if (autoPaidCount >= safeTenure) {
+                            "All $safeTenure EMIs will be marked paid"
+                        } else {
+                            "$autoPaidCount of $safeTenure EMIs will be marked paid"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.green,
+                        modifier = Modifier.testTag("emi_auto_paid_text")
+                    )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = colors.border)
                 Spacer(modifier = Modifier.height(6.dp))
-                preview.rows.take(3).forEach { r ->
+                upcomingRows.forEach { r ->
+                    val statusSuffix = if (r.index <= autoPaidCount) " · Paid" else ""
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("#${r.index} · ${formatDisplayDate(r.date)}", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
-                        Text("Bal ${formatInr(r.balance)}", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = colors.text)
+                        Text(
+                            "#${r.index} · ${formatDisplayDate(r.date)}$statusSuffix",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (r.index <= autoPaidCount) colors.green else colors.textMuted
+                        )
+                        Text(
+                            "Bal ${formatInr(r.balance)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = colors.text
+                        )
                     }
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
             Button(
-                onClick = { onSave(name, pVal, rVal, tVal, firstDate); onDismiss() },
-                enabled = name.isNotBlank() && pVal > 0.0,
+                onClick = { onSave(name, pVal, impliedRate, safeTenure, firstDate, autoPaidCount); onDismiss() },
+                enabled = canSave,
                 shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryButtonBg,

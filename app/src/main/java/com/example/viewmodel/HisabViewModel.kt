@@ -1469,21 +1469,32 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
     }
 
     // Loans
-    fun addLoan(name: String, principal: Double, rate: Double, tenure: Int, firstEmiDate: String) =
-        viewModelScope.launch {
-            repo.addLoan(
-                LoanEntity(
-                    currencyCode = uiState.value.prefs.currency.code,
-                    id = newUid("l"),
-                    name = name.trim(),
-                    principal = principal,
-                    rate = rate,
-                    tenure = tenure.coerceAtLeast(1),
-                    firstEmiDate = firstEmiDate.ifBlank { todayIso(7) }
-                )
+    fun addLoan(
+        name: String,
+        principal: Double,
+        rate: Double,
+        tenure: Int,
+        firstEmiDate: String,
+        paidCount: Int = 0
+    ) = viewModelScope.launch {
+        val safeTenure = tenure.coerceAtLeast(1)
+        val safePaid = paidCount.coerceIn(0, safeTenure)
+        repo.addLoan(
+            LoanEntity(
+                currencyCode = uiState.value.prefs.currency.code,
+                id = newUid("l"),
+                name = name.trim(),
+                principal = principal,
+                rate = rate,
+                tenure = safeTenure,
+                firstEmiDate = firstEmiDate.ifBlank { todayIso(7) },
+                paidCount = safePaid
             )
-            showToast("EMI loan saved")
-        }
+        )
+        showToast(
+            if (safePaid > 0) "EMI loan saved ($safePaid paid)" else "EMI loan saved"
+        )
+    }
 
     fun payExtraPrincipal(loan: LoanEntity, amount: Long, revised: LoanEntity) {
         viewModelScope.launch {

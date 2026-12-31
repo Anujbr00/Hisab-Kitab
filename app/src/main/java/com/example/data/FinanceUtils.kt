@@ -270,6 +270,58 @@ fun computeEmiSchedule(
     )
 }
 
+/**
+ * Solves the reducing-balance annual interest rate (% p.a.) from principal, monthly EMI,
+ * and tenure using monotonic binary search. Returns 0.0 when total payment <= principal.
+ */
+fun solveAnnualRateFromEmi(
+    principal: Double,
+    monthlyEmi: Double,
+    tenure: Int
+): Double {
+    val p = principal.coerceAtLeast(0.0)
+    val n = tenure.coerceAtLeast(1)
+    if (p <= 0.0 || monthlyEmi <= 0.0) return 0.0
+    val zeroInterestEmi = p / n
+    if (monthlyEmi <= zeroInterestEmi + 1e-6) return 0.0
+
+    fun emiAt(monthlyRate: Double): Double {
+        if (monthlyRate <= 0.0) return zeroInterestEmi
+        val factor = (1.0 + monthlyRate).pow(n)
+        if (!factor.isFinite()) return p * monthlyRate
+        return (p * monthlyRate * factor) / (factor - 1.0)
+    }
+
+    var lo = 0.0
+    var hi = 0.01 // 12% p.a.
+    while (emiAt(hi) < monthlyEmi && hi < 10.0) {
+        hi *= 2.0
+    }
+    repeat(64) {
+        val mid = (lo + hi) / 2.0
+        if (emiAt(mid) < monthlyEmi) lo = mid else hi = mid
+    }
+    val annualPercent = ((lo + hi) / 2.0) * 12.0 * 100.0
+    return (annualPercent * 100.0).roundToLong() / 100.0
+}
+
+/**
+ * Counts how many scheduled EMIs fall on or before [asOfDateIso] (capped at [tenure]).
+ */
+fun countPaidEmisThroughDate(
+    firstDateIso: String,
+    tenure: Int,
+    asOfDateIso: String = todayIso()
+): Int {
+    val n = tenure.coerceAtLeast(1)
+    if (firstDateIso.isBlank()) return 0
+    var count = 0
+    for (i in 0 until n) {
+        if (addMonthsIso(firstDateIso, i) <= asOfDateIso) count++ else break
+    }
+    return count
+}
+
 /** Safe arithmetic expression evaluator for keypad (+, −, -, ×, ÷, /, *) */
 fun evalMathExpression(raw: String): Double {
     val clean = raw

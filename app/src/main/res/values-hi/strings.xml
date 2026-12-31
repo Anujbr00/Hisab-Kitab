@@ -303,4 +303,17 @@
     <string name="settings_push_placeholder">https://ntfy.sh/your-private-topic</string>
     <string name="settings_push_save">रजिस्टर करें</string>
     <string name="settings_push_remove">हटाएं</string>
+    <string name="apk_title">HisabKitab %1$s उपलब्ध है</string>
+    <string name="apk_offer">हस्ताक्षरित अपडेट (%.1f MiB) यहीं डाउनलोड करें। इंस्टॉल करने से पहले Android अनुमति माँगेगा।</string>
+    <string name="apk_download">अपडेट डाउनलोड करें</string>
+    <string name="apk_progress">डाउनलोड हो रहा है… %1$d%%</string>
+    <string name="apk_ready">अपडेट सत्यापित है। इंस्टॉल करने के लिए Android में पुष्टि करें।</string>
+    <string name="apk_install">अपडेट इंस्टॉल करें</string>
+    <string name="apk_permission">HisabKitab को इस स्रोत से ऐप इंस्टॉल करने की अनुमति दें और वापस लौटें।</string>
+    <string name="apk_allow">सेटिंग खोलें</string>
+    <string name="apk_unverified">APK सत्यापित नहीं हो सका। सुनिश्चित करें कि ऐप आधिकारिक कुंजी से हस्ताक्षरित है।</string>
+    <string name="apk_failed">डाउनलोड विफल। इंटरनेट और खाली जगह जाँचकर फिर प्रयास करें।</string>
+    <string name="apk_installer_failed">Android इंस्टॉलर या सेटिंग नहीं खुल सकी।</string>
+    <string name="apk_cancel">डाउनलोड रद्द करें</string>
+    <string name="apk_later">बाद में</string>
 </resources>

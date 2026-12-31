@@ -399,13 +399,13 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
         }
 
     var manualCheck by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    var release by remember { mutableStateOf<com.example.data.ReleaseUpdates.Release?>(null) }
+    val updater: com.example.ui.components.UpdateViewModel = viewModel()
     androidx.compose.runtime.LaunchedEffect(manualCheck) {
         val manual = manualCheck > 0
         try {
             if (manual) vm.showToast("Checking for updates…")
             val result = com.example.data.ReleaseUpdates.check(context, manual)
-            release = result
+            result?.let(updater::show)
             if (manual && result == null) vm.showToast("You are up to date")
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -428,25 +428,8 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
     // while another tab is active silently never appears. Still keep it behind
     // editors and first-launch onboarding; the found release stays in state and
     // the popup appears once those close.
-    if (!editorOpen && state.prefs.onboardingCompleted) release?.let { update ->
-        com.example.ui.components.AppConfirmDialog(
-            title = "HisabKitab ${update.tag} is available",
-            message = "Download the signed APK from GitHub to update this installation.",
-            confirmText = "Download update",
-            dismissText = "Later",
-            onConfirm = {
-                release = null
-                runCatching {
-                    context.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(update.download)
-                        )
-                    )
-                }.onFailure { vm.showToast("No download handler available") }
-            },
-            onDismiss = { release = null }
-        )
+    if (!editorOpen && state.prefs.onboardingCompleted) {
+        com.example.ui.components.UpdateDialog(updater)
     }
     if (chooseBackupProtection) com.example.ui.components.BackupPasswordDialog(true, { chooseBackupProtection = false }) { key ->
         chooseBackupProtection = false

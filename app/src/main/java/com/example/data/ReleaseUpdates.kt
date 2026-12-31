@@ -16,13 +16,14 @@ import java.util.concurrent.TimeUnit
 object ReleaseUpdates {
     private const val repo = "Anujbr00/Hisab-Kitab"
     private const val autoCheckIntervalMs = 86_400_000L
-    private val client = OkHttpClient.Builder()
+    internal val client = OkHttpClient.Builder()
+        .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
     private val mutex = Mutex()
 
-    data class Release(val tag: String, val download: String)
+    data class Release(val tag: String, val download: String, val size: Long = 0, val digest: String = "")
 
     // ABIs published by the release workflow (see splits in app/build.gradle.kts).
     private val knownAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
@@ -112,7 +113,9 @@ object ReleaseUpdates {
         if (code <= currentVersionCode) return null
         val assets = json.optJSONArray("assets") ?: return null
         val download = selectDownload(assets, supportedAbis) ?: return null
-        return Release(tag, download)
+        val asset = (0 until assets.length()).asSequence().mapNotNull { assets.optJSONObject(it) }
+            .first { it.optString("browser_download_url") == download }
+        return Release(tag, download, asset.optLong("size"), asset.optString("digest"))
     }
 
     /** Newest (highest version) stable release that is newer than [currentVersionCode] and has a usable APK. */

@@ -303,4 +303,17 @@
     <string name="settings_push_placeholder">https://ntfy.sh/your-private-topic</string>
     <string name="settings_push_save">Register URL</string>
     <string name="settings_push_remove">Remove URL</string>
+    <string name="apk_title">HisabKitab %1$s is available</string>
+    <string name="apk_offer">Download the signed update (%.1f MiB) here. Android will ask before installing it.</string>
+    <string name="apk_download">Download update</string>
+    <string name="apk_progress">Downloading… %1$d%%</string>
+    <string name="apk_ready">Update verified. Android will ask you to confirm installation.</string>
+    <string name="apk_install">Install update</string>
+    <string name="apk_permission">Allow HisabKitab to install apps from this source, then return to continue.</string>
+    <string name="apk_allow">Open settings</string>
+    <string name="apk_unverified">Unable to verify this APK. Make sure this installation uses the official release signing key.</string>
+    <string name="apk_failed">Download failed. Check your connection and available storage, then try again.</string>
+    <string name="apk_installer_failed">Unable to open the Android installer or settings.</string>
+    <string name="apk_cancel">Cancel download</string>
+    <string name="apk_later">Later</string>
 </resources>

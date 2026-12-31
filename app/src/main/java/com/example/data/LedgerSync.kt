@@ -45,22 +45,23 @@ class LedgerSync internal constructor(
         val cursor = if (id == null) db.query("SELECT * FROM $table")
             else db.query("SELECT * FROM $table WHERE id=?", arrayOf(id))
         return cursor.use {
-            buildList {
-                while (it.moveToNext()) {
-                    val row = JSONObject()
-                    for ((i, name) in it.columnNames.withIndex()) {
-                        if (name == "avatarPhotoPath") continue
-                        val value: Any = when (it.getType(i)) {
-                            Cursor.FIELD_TYPE_INTEGER -> it.getLong(i)
-                            Cursor.FIELD_TYPE_FLOAT -> it.getDouble(i)
-                            else -> it.getString(i)
-                        }
-                        row.put(name, value)
-                    }
-                    add(row)
-                }
-            }
+            val columns = it.columnNames
+            buildList { while (it.moveToNext()) add(readRow(it, columns)) }
         }
+    }
+
+    private fun readRow(cursor: Cursor, columns: Array<String>): JSONObject {
+        val row = JSONObject()
+        for ((i, name) in columns.withIndex()) {
+            if (name == "avatarPhotoPath") continue
+            val value: Any = when (cursor.getType(i)) {
+                Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(i)
+                Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(i)
+                else -> cursor.getString(i)
+            }
+            row.put(name, value)
+        }
+        return row
     }
 
     private fun normalize(table: String, row: JSONObject?): JSONObject? = row?.apply {
@@ -134,6 +135,8 @@ class LedgerSync internal constructor(
         db.insert("mobile_sync", SQLiteDatabase.CONFLICT_REPLACE, values)
     }
 
+    private val queueMayHaveItems = java.util.concurrent.atomic.AtomicBoolean(true)
+
     suspend fun queueShare(path: String, payload: JSONObject) {
         require(path == "cloud/debts" || path == "cloud/settlements")
         transaction { db ->
@@ -141,19 +144,27 @@ class LedgerSync internal constructor(
             db.execSQL("INSERT OR IGNORE INTO share_queue VALUES (?,?,?)",
                 arrayOf(payload.getString("id"), path, payload.toString()))
         }
+        queueMayHaveItems.set(true)
     }
 
     suspend fun sendQueued() = lock.withLock {
+        if (!queueMayHaveItems.get()) return@withLock
         val token = prefs.tokenFor(account) ?: return@withLock
-        val requests = transaction { db ->
-            db.execSQL("CREATE TABLE IF NOT EXISTS share_queue (id TEXT PRIMARY KEY, path TEXT NOT NULL, payload TEXT NOT NULL)")
-            db.query("SELECT id,path,payload FROM share_queue ORDER BY rowid").use { cursor ->
-                buildList { while (cursor.moveToNext()) add(Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2))) }
+        if (!queueMayHaveItems.getAndSet(false)) return@withLock
+        try {
+            val requests = transaction { db ->
+                db.execSQL("CREATE TABLE IF NOT EXISTS share_queue (id TEXT PRIMARY KEY, path TEXT NOT NULL, payload TEXT NOT NULL)")
+                db.query("SELECT id,path,payload FROM share_queue ORDER BY rowid").use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2))) }
+                }
             }
-        }
-        for ((id, path, body) in requests) {
-            api.request(path, JSONObject(body), token)
-            transaction { it.delete("share_queue", "id=?", arrayOf(id)) }
+            for ((id, path, body) in requests) {
+                api.request(path, JSONObject(body), token)
+                transaction { it.delete("share_queue", "id=?", arrayOf(id)) }
+            }
+        } catch (error: Throwable) {
+            queueMayHaveItems.set(true)
+            throw error
         }
     }
 
@@ -172,9 +183,9 @@ class LedgerSync internal constructor(
         do {
             val page = api.request("cloud/sync/pull?cursor=$cursor&limit=100", token = token)
             val records = page.getJSONArray("records")
-            for (i in 0 until records.length()) {
-                val record = records.getJSONObject(i)
-                transaction { db ->
+            if (records.length() > 0) transaction { db ->
+                for (i in 0 until records.length()) {
+                    val record = records.getJSONObject(i)
                     if (record.getString("entity_type") == kind) {
                         val key = record.getString("id")
                         val table = key.substringBefore('/')
@@ -185,7 +196,7 @@ class LedgerSync internal constructor(
                             val remote = normalize(table, record.optJSONObject("payload")?.getJSONObject("row"))
                             val device = canonical(rows(db, table, id).firstOrNull())
                             val conflict = device != old.row && device != canonical(remote)
-                            if (conflict && resolution != key) throw LedgerConflict(key)
+                            if (conflict && resolution != key) return@transaction LedgerConflict(key)
                             if (!(conflict && keepDevice)) write(db, table, id, remote)
                             remember(db, key, revision, remote)
                             if (conflict) resolution = null
@@ -193,26 +204,37 @@ class LedgerSync internal constructor(
                     }
                     set(db, "cursor", record.getString("seq"))
                 }
-            }
+                null
+            }?.let { throw it }
             cursor = page.getString("next_cursor")
         } while (page.getBoolean("has_more"))
 
         val changes = transaction { db ->
             val pending = mutableListOf<JSONObject>()
             for (table in tables) {
-                val current = rows(db, table).associateBy { it.getString("id") }
-                val ids = current.keys.toMutableSet()
-                db.query("SELECT id FROM mobile_sync WHERE row_json IS NOT NULL AND id LIKE ?", arrayOf("$table/%")).use {
-                    while (it.moveToNext()) ids.add(it.getString(0).substringAfter('/'))
+                // Stream joined rows so unchanged records need neither a second query nor a retained map.
+                db.query("SELECT t.*, m.revision, m.row_json FROM $table t LEFT JOIN mobile_sync m ON m.id = ? || t.id",
+                    arrayOf("$table/")).use { cursor ->
+                    val n = cursor.columnCount - 2
+                    val columns = cursor.columnNames.copyOfRange(0, n)
+                    while (cursor.moveToNext()) {
+                        val row = readRow(cursor, columns)
+                        val encoded = canonical(row)
+                        val saved = cursor.getString(n + 1)
+                        if (encoded == saved || (saved != null && encoded == canonical(normalize(table, JSONObject(saved))))) continue
+                        val key = "$table/" + row.getString("id")
+                        pending.add(JSONObject().put("entity_type", kind).put("id", key)
+                            .put("base_revision", if (cursor.isNull(n)) 0L else cursor.getLong(n)).put("deleted", false)
+                            .put("payload", JSONObject().put("id", key).put("table", table).put("row", row)))
+                    }
                 }
-                for (id in ids) {
-                    val key = "$table/$id"
-                    val old = base(db, key)
-                    val row = current[id]
-                    if (canonical(row) == old.row) continue
-                    pending.add(JSONObject().put("entity_type", kind).put("id", key)
-                        .put("base_revision", old.revision).put("deleted", row == null)
-                        .put("payload", row?.let { JSONObject().put("id", key).put("table", table).put("row", it) }))
+                db.query("SELECT m.id,m.revision FROM mobile_sync m WHERE m.id GLOB ? AND m.row_json IS NOT NULL " +
+                    "AND NOT EXISTS (SELECT 1 FROM $table t WHERE t.id = substr(m.id, ?))",
+                    arrayOf<Any>("$table/*", table.length + 2)).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        pending.add(JSONObject().put("entity_type", kind).put("id", cursor.getString(0))
+                            .put("base_revision", cursor.getLong(1)).put("deleted", true))
+                    }
                 }
             }
             pending

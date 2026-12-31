@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedContent
@@ -152,6 +153,11 @@ class MainActivity : FragmentActivity() {
                         HisabViewModel(HisabRepository(db.dao(), prefs, db, sync))
                     }
                 })
+                LaunchedEffect(vm) {
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        vm.observeForegroundSync()
+                    }
+                }
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 HisabKitabTheme(
                     themeMode = state.prefs.themeMode,

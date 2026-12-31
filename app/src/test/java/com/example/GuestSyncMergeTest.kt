@@ -100,6 +100,58 @@ class GuestSyncMergeTest {
     }
 
     @Test
+    fun unchangedRowsAreSkippedAndDeletedIdsCanBeRecreated() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, HisabDatabase::class.java).build()
+        val prefs = UserPreferencesRepository(context)
+        val server = FakeCloudServer()
+        val person = com.example.data.PersonEntity("p/1", "Maya")
+        try {
+            prefs.setSignedInSession("a@example.test", "A", "tok-a", "acc-a")
+            val sync = LedgerSync(db, db, prefs, "acc-a", server)
+            db.dao().insertPerson(person)
+            repeat(2) { sync.synchronize() }
+            assertEquals(listOf("people/p/1"), server.pushedIds)
+            db.dao().deletePerson(person.id)
+            repeat(2) { sync.synchronize() }
+            assertEquals(2, server.pushedIds.size)
+            assertFalse(server.records.getValue("people/p/1").has("payload"))
+            db.dao().insertPerson(person)
+            sync.synchronize()
+            assertEquals(3L, server.records.getValue("people/p/1").getLong("revision"))
+        } finally {
+            prefs.clearSignedInSession("tok-a")
+            db.close()
+        }
+    }
+
+    @Test
+    fun emptyShareQueueWakesAfterEnqueueAndRetriesAfterFailure() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, HisabDatabase::class.java).build()
+        val prefs = UserPreferencesRepository(context)
+        var attempts = 0
+        val api = object : AccountClient("http://localhost/") {
+            override suspend fun request(path: String, body: JSONObject?, token: String?, method: String): JSONObject {
+                if (++attempts == 1) throw IOException("offline")
+                return JSONObject()
+            }
+        }
+        try {
+            prefs.setSignedInSession("a@example.test", "A", "tok-a", "acc-a")
+            val sync = LedgerSync(db, db, prefs, "acc-a", api)
+            sync.sendQueued()
+            sync.queueShare("cloud/debts", JSONObject().put("id", "debt"))
+            assertTrue(runCatching { sync.sendQueued() }.exceptionOrNull() is IOException)
+            repeat(2) { sync.sendQueued() }
+            assertEquals(2, attempts)
+        } finally {
+            prefs.clearSignedInSession("tok-a")
+            db.close()
+        }
+    }
+
+    @Test
     fun loggedOutImportThenLoginPreservesIdsUploadsAndAvoidsDuplicatesOnReimport() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val guestDb = Room.inMemoryDatabaseBuilder(context, HisabDatabase::class.java).build()

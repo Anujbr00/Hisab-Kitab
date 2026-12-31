@@ -3,6 +3,7 @@ package com.example.data
 import com.example.BuildConfig
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -22,8 +23,7 @@ internal object AccountApi : AccountClient(BuildConfig.HISABKITAB_API_URL)
 internal open class AccountClient(private val baseUrl: String) {
     private val client by lazy { OkHttpClient.Builder().followRedirects(false).build() }
     private val sseClient by lazy {
-        OkHttpClient.Builder()
-            .followRedirects(false)
+        client.newBuilder()
             .readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
             .build()
     }
@@ -56,23 +56,31 @@ internal open class AccountClient(private val baseUrl: String) {
                 .header("Authorization", "Bearer $token")
                 .header("Accept", "text/event-stream")
                 .build()
-            sseClient.newCall(req).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw AccountError(response.code, "Event stream closed (${response.code}).")
-                }
-                onConnectionState(true)
-                val source = response.body?.source() ?: return@use
-                var eventName = ""
-                while (!source.exhausted()) {
-                    val line = source.readUtf8Line() ?: break
-                    if (line.startsWith("event:")) {
-                        eventName = line.removePrefix("event:").trim()
-                    } else if (line.isEmpty() && eventName.isNotEmpty()) {
-                        val ev = eventName
-                        eventName = ""
-                        onEvent(ev)
+            val call = sseClient.newCall(req)
+            val watcher = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                try { kotlinx.coroutines.awaitCancellation() } finally { call.cancel() }
+            }
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw AccountError(response.code, "Event stream closed (${response.code}).")
+                    }
+                    onConnectionState(true)
+                    val source = response.body?.source() ?: return@use
+                    var eventName = ""
+                    while (!source.exhausted()) {
+                        val line = source.readUtf8Line() ?: break
+                        if (line.startsWith("event:")) {
+                            eventName = line.removePrefix("event:").trim()
+                        } else if (line.isEmpty() && eventName.isNotEmpty()) {
+                            val ev = eventName
+                            eventName = ""
+                            onEvent(ev)
+                        }
                     }
                 }
+            } finally {
+                watcher.cancel()
             }
         } finally {
             // The fallback poll must resume as soon as the stream closes or reconnects fail.

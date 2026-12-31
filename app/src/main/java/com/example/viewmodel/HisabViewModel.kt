@@ -684,76 +684,79 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
                     if (_syncConflict.value == null) runSync()
                 }
             }
-            viewModelScope.launch {
-                while (true) {
-                    val token = repo.prefs.sessionToken()
-                    if (token != null) {
-                        cloudEventsConnected.set(false)
-                        // Catch up after a reconnect as well as on the first connection; events
-                        // emitted while the stream was down cannot be recovered from the stream.
-                        refreshCloudSocial()
-                        try {
-                            com.example.data.AccountApi.streamEvents(
-                                token = token,
-                                onEvent = { refreshCloudSocial() },
-                                onConnectionState = { connected ->
-                                    cloudEventsConnected.set(connected)
-                                    if (connected) refreshCloudSocial()
-                                }
-                            )
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            // The poll loop below takes over until the next reconnect.
-                        }
-                    }
-                    cloudEventsConnected.set(false)
-                    kotlinx.coroutines.delay(10_000)
-                }
-            }
-            // With a healthy SSE stream, incoming changes need no periodic HTTP poll. Keep the
-            // fallback for a disconnected stream, a failed refresh, or an outgoing entry awaiting
-            // its recipient receipt. Once all three clear, polling stops.
-            viewModelScope.launch {
-                while (true) {
-                    delay(CLOUD_SOCIAL_POLL_MS)
-                    if (repo.prefs.sessionToken() != null &&
-                        (!cloudEventsConnected.get() || cloudSocialRefreshNeeded.get() ||
-                            hasUndeliveredOutgoingEntries())
-                    ) {
-                        refreshCloudSocial()
-                    }
-                }
-            }
-            // Retry queued shares independently of the 30-second full ledger sync. Otherwise an
-            // entry created offline could wait an extra 30 seconds after connectivity returns.
-            viewModelScope.launch {
-                val sync = repo.ledgerSync ?: return@launch
-                while (true) {
-                    delay(CLOUD_SOCIAL_POLL_MS)
-                    if (repo.prefs.sessionToken() == null) continue
-                    try {
-                        sync.sendQueued()
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // The queue is intentionally retained; retry again on the next tick.
-                    }
-                }
-            }
         }
         viewModelScope.launch {
             if (repo.ledgerSync != null) {
                 runCatching { repo.ledgerSync.importGuest() }
             }
             repo.refreshSession()
-            if (repo.ledgerSync != null) {
-                while (true) {
-                    if (_syncConflict.value == null) runSync()
-                    kotlinx.coroutines.delay(30_000)
+            if (repo.ledgerSync != null && _syncConflict.value == null) runSync()
+        }
+    }
+
+    suspend fun observeForegroundSync() = coroutineScope {
+        if (repo.ledgerSync == null) return@coroutineScope
+        launch {
+            while (true) {
+                val token = repo.prefs.sessionToken()
+                if (token != null) {
+                    cloudEventsConnected.set(false)
+                    // Catch up after a reconnect as well as on the first connection; events
+                    // emitted while the stream was down cannot be recovered from the stream.
+                    try {
+                        com.example.data.AccountApi.streamEvents(
+                            token = token,
+                            onEvent = { refreshCloudSocial() },
+                            onConnectionState = { connected ->
+                                cloudEventsConnected.set(connected)
+                                if (connected) refreshCloudSocial()
+                            }
+                        )
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // The poll loop below takes over until the next reconnect.
+                    }
+                }
+                cloudEventsConnected.set(false)
+                kotlinx.coroutines.delay(10_000)
+            }
+        }
+        // With a healthy SSE stream, incoming changes need no periodic HTTP poll. Keep the
+        // fallback for a disconnected stream, a failed refresh, or an outgoing entry awaiting
+        // its recipient receipt. Once all three clear, polling stops.
+        launch {
+            while (true) {
+                delay(CLOUD_SOCIAL_POLL_MS)
+                if ((!cloudEventsConnected.get() || cloudSocialRefreshNeeded.get() ||
+                        hasUndeliveredOutgoingEntries()) && repo.prefs.sessionToken() != null
+                ) {
+                    refreshCloudSocial()
                 }
             }
         }
+        // Retry queued shares independently of the 30-second full ledger sync. Otherwise an
+        // entry created offline could wait an extra 30 seconds after connectivity returns.
+        launch {
+            val sync = repo.ledgerSync ?: return@launch
+            while (true) {
+                delay(CLOUD_SOCIAL_POLL_MS)
+                try {
+                    sync.sendQueued()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The queue is intentionally retained; retry again on the next tick.
+                }
+            }
+        }
+        launch {
+            while (true) {
+                delay(30_000)
+                if (_syncConflict.value == null) runSync()
+            }
+        }
+        Unit
     }
 
     fun selectTab(tab: MainTab) {

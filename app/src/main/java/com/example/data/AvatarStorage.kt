@@ -63,7 +63,9 @@ object AvatarStorage {
     const val PROFILE_PHOTO_WIDTH = 350
     const val PROFILE_PHOTO_HEIGHT = 450
     private const val JPEG_QUALITY = 82
-    private val cache = LruCache<String, ImageBitmap>(32)
+    private val cache = object : LruCache<String, ImageBitmap>(4 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+    }
 
     private fun avatarsDir(context: Context): File {
         val dir = File(context.filesDir, DIR_NAME)

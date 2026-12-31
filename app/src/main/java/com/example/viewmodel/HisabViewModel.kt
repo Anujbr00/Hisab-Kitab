@@ -632,6 +632,17 @@ class HisabViewModel(private val repo: HisabRepository) : ViewModel() {
         }
     }
 
+    fun clearNotifications(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val previous = uiState.value.prefs.dismissedNotificationIds
+        viewModelScope.launch {
+            repo.prefs.addDismissedNotificationIds(ids)
+            showToast("Notifications cleared") {
+                repo.prefs.setDismissedNotificationIds(previous)
+            }
+        }
+    }
+
     fun registerNtfyPush(topicUrl: String) {
         val clean = topicUrl.trim()
         if (!clean.startsWith("http://", ignoreCase = true) &&

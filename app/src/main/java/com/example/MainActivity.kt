@@ -970,6 +970,7 @@ fun HisabKitabApp(vm: HisabViewModel, account: String) {
                 state = state,
                 socialState = cloudSocialState,
                 onDismiss = { showNotifications = false },
+                onClear = vm::clearNotifications,
                 onAction = { action ->
                     when (action) {
                         NotificationAction.OpenCloud -> {

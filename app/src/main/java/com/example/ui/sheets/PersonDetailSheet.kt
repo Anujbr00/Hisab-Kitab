@@ -240,24 +240,6 @@ fun PersonDetailSheet(
         ) {
             item {
                 if (agreedMinor != null) Text("Mutually confirmed  ${formatInr(agreedMinor / 100.0, hideAmounts)}")
-                if (!linked && connections.isNotEmpty()) {
-                    var candidate by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.example.data.CloudConnection?>(null) }
-                    val contacts = connections.filter { it.status == "accepted" && it.publicId.isNotBlank() }
-                    com.example.ui.components.HisabDropdown("Link existing account", contacts.map { "${it.displayName} · ${it.publicId}" },
-                        null, { label -> candidate = contacts.first { "${it.displayName} · ${it.publicId}" == label } })
-                    candidate?.let { c ->
-                        com.example.ui.components.AppConfirmDialog(
-                            title = "Link ${person.name}?",
-                            message = "${c.displayName} · ${c.publicId}. No entries will be shared automatically.",
-                            confirmText = "Link account",
-                            onConfirm = {
-                                onLink(c)
-                                candidate = null
-                            },
-                            onDismiss = { candidate = null }
-                        )
-                    }
-                }
                 HisabCard(padding = 16.dp, cornerRadius = 20.dp) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
@@ -555,7 +537,7 @@ fun PersonDetailSheet(
                         .height(48.dp)
                         .testTag("pd_record_return")
                 ) {
-                    Text("Record return", style = MaterialTheme.typography.labelLarge)
+                    Text("Got", style = MaterialTheme.typography.labelLarge)
                 }
                 Button(
                     onClick = onAddEntry,
@@ -569,7 +551,7 @@ fun PersonDetailSheet(
                         .height(48.dp)
                         .testTag("pd_add_entry")
                 ) {
-                    Text("Add entry", style = MaterialTheme.typography.labelLarge)
+                    Text("Give", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

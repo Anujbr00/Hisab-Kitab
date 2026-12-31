@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -43,11 +44,17 @@ class UserPreferencesRepository(private val context: Context) {
         val APP_CURRENCY = stringPreferencesKey("app_currency")
         val NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notification_permission_asked")
         val PUSH_TOPIC_URL = stringPreferencesKey("push_topic_url")
+        val DISMISSED_NOTIFICATION_IDS = stringSetPreferencesKey("dismissed_notification_ids")
     }
 
     private fun profileKey(prefs: Preferences, key: Preferences.Key<String>): Preferences.Key<String> {
         val account = prefs[Keys.ACCOUNT] ?: return key
         return stringPreferencesKey(account + "_" + key.name)
+    }
+
+    private fun profileSetKey(prefs: Preferences, key: Preferences.Key<Set<String>>): Preferences.Key<Set<String>> {
+        val account = prefs[Keys.ACCOUNT] ?: return key
+        return stringSetPreferencesKey(account + "_" + key.name)
     }
 
     val accountFlow: Flow<String> = context.hisabDataStore.data.map {
@@ -93,7 +100,8 @@ class UserPreferencesRepository(private val context: Context) {
                 autoBillReminders = prefs[Keys.AUTO_BILL_REMINDERS] ?: false,
                 currency = appCurrency,
                 notificationPermissionAsked = prefs[Keys.NOTIFICATION_PERMISSION_ASKED] ?: false,
-                pushTopicUrl = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[profileKey(prefs, Keys.PUSH_TOPIC_URL)].orEmpty()
+                pushTopicUrl = if (prefs[Keys.TOKEN].isNullOrEmpty()) "" else prefs[profileKey(prefs, Keys.PUSH_TOPIC_URL)].orEmpty(),
+                dismissedNotificationIds = prefs[profileSetKey(prefs, Keys.DISMISSED_NOTIFICATION_IDS)] ?: emptySet()
             )
         }
 
@@ -234,6 +242,21 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun addDismissedNotificationIds(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        context.hisabDataStore.edit {
+            val key = profileSetKey(it, Keys.DISMISSED_NOTIFICATION_IDS)
+            it[key] = (it[key] ?: emptySet()) + ids
+        }
+    }
+
+    suspend fun setDismissedNotificationIds(ids: Set<String>) {
+        context.hisabDataStore.edit {
+            val key = profileSetKey(it, Keys.DISMISSED_NOTIFICATION_IDS)
+            if (ids.isEmpty()) it.remove(key) else it[key] = ids
+        }
+    }
+
     suspend fun sessionToken(): String? = context.hisabDataStore.data.first()[Keys.TOKEN]
 
     suspend fun clearSignedInSession(expectedToken: String? = null) {
@@ -273,6 +296,7 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.THEME_MODE] = AppThemeMode.AUTO.name
             it[Keys.SIMPLIFY_DEBTS] = true
             it[Keys.NOTIFICATION_PERMISSION_ASKED] = false
+            it.remove(profileSetKey(it, Keys.DISMISSED_NOTIFICATION_IDS))
         }
     }
 }

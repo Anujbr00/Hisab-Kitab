@@ -38,8 +38,8 @@ enum class BillsTab {
 
 enum class PeopleFilter(val label: String) {
     ALL("All"),
-    GET("They owe me"),
-    OWE("I owe them"),
+    GET("Give"),
+    OWE("Take"),
     GROUPS("Groups")
 }
 
@@ -51,8 +51,8 @@ enum class GroupDetailTab(val label: String) {
 
 enum class AddMode(val label: String) {
     EXPENSE("Expense"),
-    THEY_OWE("They owe me"),
-    I_OWE("I owe them")
+    THEY_OWE("Give"),
+    I_OWE("Take")
 }
 
 data class ExpenseCategory(
@@ -261,7 +261,8 @@ data class UserPrefs(
     val autoBillReminders: Boolean = false,
     val currency: AppCurrency = AppCurrency.INR,
     val notificationPermissionAsked: Boolean = false,
-    val pushTopicUrl: String = ""
+    val pushTopicUrl: String = "",
+    val dismissedNotificationIds: Set<String> = emptySet()
 )
 
 data class PersonStats(

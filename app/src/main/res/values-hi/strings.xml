@@ -161,6 +161,7 @@
     <string name="settings_currency">करेंसी</string>
     <string name="action_notifications">नोटिफिकेशन</string>
     <string name="notifications_title">नोटिफिकेशन</string>
+    <string name="notifications_clear_all">सब हटाएं</string>
     <string name="notifications_empty_title">कोई नया नोटिफिकेशन नहीं</string>
     <string name="notifications_empty_hint">अगली EMI, बिल, रिक्वेस्ट और बाकी हिसाब यहाँ दिखेंगे।</string>
     <string name="people_scan_qr">दोस्त को जोड़ने के लिए QR स्कैन करें</string>

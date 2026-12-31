@@ -161,6 +161,7 @@
     <string name="settings_currency">Currency</string>
     <string name="action_notifications">Notifications</string>
     <string name="notifications_title">Notifications</string>
+    <string name="notifications_clear_all">Clear all</string>
     <string name="notifications_empty_title">All caught up</string>
     <string name="notifications_empty_hint">Upcoming EMIs, subscriptions, requests, and pending dues will appear here.</string>
     <string name="people_scan_qr">Scan QR code to add verified user</string>

@@ -13,18 +13,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PersonAddAlt
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,6 +68,7 @@ import com.example.viewmodel.HisabViewModel
 
 data class AppNotificationEntry(
     val id: String,
+    val dismissKey: String,
     val title: String,
     val subtitle: String,
     val badge: String,
@@ -81,22 +87,33 @@ sealed interface NotificationAction {
     data class OpenPerson(val personId: String) : NotificationAction
 }
 
-/** Counts all active notifications (unread cloud items, incoming requests, due bills, pending debts). */
+/** Counts all active, non-dismissed notifications (cloud items, requests, due bills, pending debts). */
 fun countActiveNotifications(
     state: HisabUiState,
     socialState: HisabViewModel.CloudSocialState
 ): Int {
-    val cloudInboxUnread = socialState.inboxItems.count { it.state == "new" }
-    val incomingReqs = socialState.connections.count { it.status == "pending" && it.direction == "incoming" }
+    val dismissed = state.prefs.dismissedNotificationIds
+    val cloudInboxUnread = socialState.inboxItems.count {
+        it.state == "new" && "alert:inbox_${it.id}" !in dismissed
+    }
+    val incomingReqs = socialState.connections.count {
+        it.status == "pending" && it.direction == "incoming" && "alert:req_${it.id}" !in dismissed
+    }
     val dueSubs = state.subscriptions.count { sub ->
-        !sub.paused && (daysUntilIso(sub.nextDue)?.let { it <= 7 } == true)
+        !sub.paused &&
+            (daysUntilIso(sub.nextDue)?.let { it <= 7 } == true) &&
+            "alert:sub_${sub.id}_${sub.nextDue}" !in dismissed
     }
     val dueEmis = state.loans.count { loan ->
         val next = loan.schedule()
             .rows.getOrNull(loan.paidCount)
-        next != null && (daysUntilIso(next.date)?.let { it <= 7 } == true)
+        next != null &&
+            (daysUntilIso(next.date)?.let { it <= 7 } == true) &&
+            "alert:emi_${loan.id}_${next.index}" !in dismissed
     }
-    val pendingDebts = state.debts.count { it.verifiedStatus == "pending" }
+    val pendingDebts = state.debts.count {
+        it.verifiedStatus == "pending" && "alert:debt_${it.id}" !in dismissed
+    }
     return cloudInboxUnread + incomingReqs + dueSubs + dueEmis + pendingDebts
 }
 
@@ -106,10 +123,12 @@ fun NotificationsSheet(
     state: HisabUiState,
     socialState: HisabViewModel.CloudSocialState,
     onDismiss: () -> Unit,
-    onAction: (NotificationAction) -> Unit
+    onAction: (NotificationAction) -> Unit,
+    onClear: (Set<String>) -> Unit = {}
 ) {
     val colors = HisabTheme.colors
     val hide = state.prefs.hideAmounts
+    val dismissed = state.prefs.dismissedNotificationIds
 
     val badgeRequest = stringResource(R.string.notif_badge_request)
     val badgeNew = stringResource(R.string.notif_badge_new)
@@ -126,10 +145,12 @@ fun NotificationsSheet(
         // Incoming friend requests
         socialState.connections
             .filter { it.status == "pending" && it.direction == "incoming" }
+            .filter { "alert:req_${it.id}" !in dismissed }
             .forEach { conn: CloudConnection ->
                 add(
                     AppNotificationEntry(
                         id = "req_${conn.id}",
+                        dismissKey = "alert:req_${conn.id}",
                         title = "${conn.displayName.ifBlank { conn.publicId }} wants to connect",
                         subtitle = conn.publicId.ifBlank { "Tap to accept or decline" },
                         badge = badgeRequest,
@@ -145,10 +166,12 @@ fun NotificationsSheet(
         // Unread cloud inbox items (matches countActiveNotifications)
         socialState.inboxItems
             .filter { it.state == "new" }
+            .filter { "alert:inbox_${it.id}" !in dismissed }
             .forEach { item: CloudInboxItem ->
                 add(
                     AppNotificationEntry(
                         id = "inbox_${item.id}",
+                        dismissKey = "alert:inbox_${item.id}",
                         title = item.title.ifBlank { "Cloud update" },
                         subtitle = if (hide) "Private update" else item.subtitle.ifBlank { "${item.currencyCode} ${item.amountMinor / 100.0}" },
                         badge = badgeNew,
@@ -164,6 +187,7 @@ fun NotificationsSheet(
         // Upcoming or overdue subscriptions (within 7 days)
         state.subscriptions
             .filter { !it.paused }
+            .filter { "alert:sub_${it.id}_${it.nextDue}" !in dismissed }
             .mapNotNull { sub ->
                 val days = daysUntilIso(sub.nextDue) ?: return@mapNotNull null
                 if (days > 7) return@mapNotNull null
@@ -175,6 +199,7 @@ fun NotificationsSheet(
                 add(
                     AppNotificationEntry(
                         id = "sub_${sub.id}",
+                        dismissKey = "alert:sub_${sub.id}_${sub.nextDue}",
                         title = "${sub.name} · ${formatInr(sub.amount, hide)}",
                         subtitle = dueText,
                         badge = when {
@@ -195,6 +220,7 @@ fun NotificationsSheet(
         state.loans
             .mapNotNull { loan ->
                 val row = loan.schedule().rows.getOrNull(loan.paidCount) ?: return@mapNotNull null
+                if ("alert:emi_${loan.id}_${row.index}" in dismissed) return@mapNotNull null
                 val days = daysUntilIso(row.date) ?: return@mapNotNull null
                 if (days > 7) return@mapNotNull null
                 Triple(loan, row, days)
@@ -205,6 +231,7 @@ fun NotificationsSheet(
                 add(
                     AppNotificationEntry(
                         id = "emi_${loan.id}",
+                        dismissKey = "alert:emi_${loan.id}_${row.index}",
                         title = "${loan.name} EMI #${row.index} · ${formatInr(row.emi.toDouble(), hide)}",
                         subtitle = formatDueLabel(row.date),
                         badge = when {
@@ -225,11 +252,13 @@ fun NotificationsSheet(
         val personMap = state.people.associateBy { it.id }
         state.debts
             .filter { it.verifiedStatus == "pending" }
+            .filter { "alert:debt_${it.id}" !in dismissed }
             .forEach { debt ->
                 val pName = personMap[debt.personId]?.name ?: "Someone"
                 add(
                     AppNotificationEntry(
                         id = "debt_${debt.id}",
+                        dismissKey = "alert:debt_${debt.id}",
                         title = "$pName · ${formatInr(debt.amount, hide)}",
                         subtitle = listOf(debt.date, debt.note).filter { it.isNotBlank() }.joinToString(" · "),
                         badge = badgePending,
@@ -246,10 +275,12 @@ fun NotificationsSheet(
     val activityItems = buildList {
         socialState.inboxItems
             .filter { it.state != "new" }
+            .filter { "activity:inbox_${it.id}" !in dismissed }
             .forEach { item: CloudInboxItem ->
                 add(
                     AppNotificationEntry(
                         id = "inbox_${item.id}",
+                        dismissKey = "activity:inbox_${item.id}",
                         title = item.title.ifBlank { "Cloud update" },
                         subtitle = if (hide) "Private update" else item.subtitle.ifBlank { "${item.currencyCode} ${item.amountMinor / 100.0}" },
                         badge = item.subjectStatus.replaceFirstChar { it.uppercase() },
@@ -265,6 +296,7 @@ fun NotificationsSheet(
         val personMap = state.people.associateBy { it.id }
         state.debts
             .filter { it.verifiedStatus != "pending" }
+            .filter { "activity:debt_${it.id}" !in dismissed }
             .sortedByDescending { it.createdAt }
             .take(30)
             .forEach { debt ->
@@ -272,6 +304,7 @@ fun NotificationsSheet(
                 add(
                     AppNotificationEntry(
                         id = "debt_${debt.id}",
+                        dismissKey = "activity:debt_${debt.id}",
                         title = "$pName · ${formatInr(debt.amount, hide)}",
                         subtitle = listOf(debt.date, debt.note).filter { it.isNotBlank() }.joinToString(" · "),
                         badge = badgeLedger,
@@ -284,12 +317,14 @@ fun NotificationsSheet(
                 )
             }
         state.expenses
+            .filter { "activity:expense_${it.id}" !in dismissed }
             .sortedByDescending { it.date }
             .take(30)
             .forEach { expense ->
                 add(
                     AppNotificationEntry(
                         id = "expense_${expense.id}",
+                        dismissKey = "activity:expense_${expense.id}",
                         title = expense.note.ifBlank { badgeExpense },
                         subtitle = "${expense.date} · ${formatInr(expense.amount, hide)}",
                         badge = badgeExpense,
@@ -302,12 +337,14 @@ fun NotificationsSheet(
                 )
             }
         state.groupItems
+            .filter { "activity:group_${it.id}" !in dismissed }
             .sortedByDescending { it.createdAt }
             .take(30)
             .forEach { entry ->
                 add(
                     AppNotificationEntry(
                         id = "group_${entry.id}",
+                        dismissKey = "activity:group_${entry.id}",
                         title = entry.title,
                         subtitle = "${entry.dateLabel} · ${formatInr(entry.amount, hide)}",
                         badge = badgeGroup,
@@ -332,6 +369,7 @@ fun NotificationsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp)
                 .testTag("notifications_sheet")
@@ -341,24 +379,47 @@ fun NotificationsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.notifications_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = colors.text
-                )
-                if (alertItems.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.card2,
-                        border = BorderStroke(1.dp, colors.border)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.notifications_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.text
+                    )
+                    if (alertItems.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colors.card2,
+                            border = BorderStroke(1.dp, colors.border)
+                        ) {
+                            Text(
+                                text = "${alertItems.size}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.text,
+                                modifier = Modifier
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .testTag("notifications_alert_count")
+                            )
+                        }
+                    }
+                }
+                if (items.isNotEmpty()) {
+                    TextButton(
+                        onClick = { onClear(items.map { it.dismissKey }.toSet()) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.textMuted),
+                        modifier = Modifier.testTag("notifications_clear_btn")
                     ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ClearAll,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${alertItems.size}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.text,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("notifications_alert_count")
+                            text = stringResource(R.string.notifications_clear_all),
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }

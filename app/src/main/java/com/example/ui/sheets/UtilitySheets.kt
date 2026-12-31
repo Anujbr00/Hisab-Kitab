@@ -419,7 +419,7 @@ fun RecordReturnSheet(
         containerColor = colors.elevated
     ) {
         Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Text("Record return", style = MaterialTheme.typography.titleLarge, color = colors.text)
+            Text("Got", style = MaterialTheme.typography.titleLarge, color = colors.text)
             Spacer(modifier = Modifier.height(14.dp))
             SegmentedControl(
                 options = listOf("They returned", "I returned"),

@@ -39,11 +39,11 @@ class PersonAndRepaymentTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun filtersAndAddModes_useGiveAndTakeLabels() {
+    fun filtersAndAddModes_useGiveAndGotLabels() {
         assertEquals("Give", PeopleFilter.GET.label)
-        assertEquals("Take", PeopleFilter.OWE.label)
+        assertEquals("Got", PeopleFilter.OWE.label)
         assertEquals("Give", AddMode.THEY_OWE.label)
-        assertEquals("Take", AddMode.I_OWE.label)
+        assertEquals("Got", AddMode.I_OWE.label)
     }
 
     @Test

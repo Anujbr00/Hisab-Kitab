@@ -39,7 +39,7 @@ enum class BillsTab {
 enum class PeopleFilter(val label: String) {
     ALL("All"),
     GET("Give"),
-    OWE("Take"),
+    OWE("Got"),
     GROUPS("Groups")
 }
 
@@ -52,7 +52,7 @@ enum class GroupDetailTab(val label: String) {
 enum class AddMode(val label: String) {
     EXPENSE("Expense"),
     THEY_OWE("Give"),
-    I_OWE("Take")
+    I_OWE("Got")
 }
 
 data class ExpenseCategory(

@@ -706,7 +706,7 @@ fun CloudSocialSheet(
             onDismiss = { sendTarget = null }
         ) {
             SegmentedControl(
-                options = if (sendIsSettlement) listOf("I paid", "They paid") else listOf("Give", "Take"),
+                options = if (sendIsSettlement) listOf("I paid", "They paid") else listOf("Give", "Got"),
                 selectedIndex = if (firstOption) 0 else 1,
                 onSelect = { firstOption = it == 0 },
                 testTagPrefix = "cloud_send_dir"
